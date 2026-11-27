@@ -1,36 +1,167 @@
 package com.zxt.keymapper
 
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.GestureDescription
-import android.graphics.Path
+import android.content.res.Configuration
+import android.os.Handler
+import android.os.Looper
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
-
-// One mapping: keyCode -> screen point (x, y)
-data class KeyMap(val keyCode: Int, val x: Float, val y: Float)
+import android.widget.Toast
 
 class KeyMapperService : AccessibilityService() {
 
-    // STEP 1: hardcoded test mapping. Key "F" taps (540, 1200).
-    // Later: load this list from JSON / Room.
-    private val mappings = listOf(
-        KeyMap(KeyEvent.KEYCODE_F, 540f, 1200f)
-    )
-
-    override fun onKeyEvent(event: KeyEvent): Boolean {
-        val map = mappings.firstOrNull { it.keyCode == event.keyCode } ?: return false
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            tap(map.x, map.y)
-        }
-        return true // consume the key so it doesn't reach the app
+    companion object {
+        var instance: KeyMapperService? = null
     }
 
-    private fun tap(x: Float, y: Float) {
-        val path = Path().apply { moveTo(x, y) }
-        val stroke = GestureDescription.StrokeDescription(path, 0, 50)
-        dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+    lateinit var engine: TouchEngine
+    lateinit var overlay: OverlayManager
+    var profile: Profile = Profile("Default")
+    private var active = true
+    private val handler = Handler(Looper.getMainLooper())
+    private val joyKeys = HashMap<Int, MutableSet<Int>>()
+    private val rapid = HashMap<Int, Runnable>()
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+        engine = TouchEngine(this)
+        overlay = OverlayManager(this)
+        profile = Store.active(this)
+        overlay.showFab()
+        overlay.refreshMarkers()
+    }
+
+    fun reload() {
+        releaseAllState()
+        profile = Store.active(this)
+        overlay.refreshMarkers()
+    }
+
+    private fun releaseAllState() {
+        engine.releaseAll()
+        joyKeys.clear()
+        rapid.values.forEach { handler.removeCallbacks(it) }
+        rapid.clear()
+    }
+
+    private fun toggleActive() {
+        active = !active
+        if (!active) releaseAllState()
+        Toast.makeText(this, if (active) "KeyMapper: ON" else "KeyMapper: PAUSED", Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (overlay.isEditing) return overlay.onKey(event)
+        val kc = event.keyCode
+        val down = event.action == KeyEvent.ACTION_DOWN
+
+        // ` (backtick) pauses / resumes all mappings
+        if (kc == KeyEvent.KEYCODE_GRAVE) {
+            if (down && event.repeatCount == 0) toggleActive()
+            return true
+        }
+        if (!active || kc == 0) return false
+
+        for (m in profile.mappings) {
+            if (m.type == MType.JOYSTICK) {
+                if (kc == m.up || kc == m.down || kc == m.left || kc == m.right) {
+                    joystick(m, kc, down)
+                    return true
+                }
+            } else if (m.key == kc) {
+                button(m, down, event.repeatCount)
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun button(m: Mapping, down: Boolean, repeat: Int) {
+        if (down) {
+            if (repeat > 0) return
+            when (m.type) {
+                MType.TAP -> engine.tap(m.id, m.x, m.y)
+                MType.HOLD -> engine.down(m.id, m.x, m.y)
+                MType.RAPID -> startRapid(m)
+                else -> {}
+            }
+        } else {
+            when (m.type) {
+                MType.HOLD -> engine.up(m.id)
+                MType.RAPID -> stopRapid(m.id)
+                else -> {}
+            }
+        }
+    }
+
+    private fun startRapid(m: Mapping) {
+        if (rapid.containsKey(m.id)) return
+        val r = object : Runnable {
+            override fun run() {
+                engine.tap(m.id, m.x, m.y, 30L)
+                handler.postDelayed(this, m.interval)
+            }
+        }
+        rapid[m.id] = r
+        r.run()
+    }
+
+    private fun stopRapid(id: Int) {
+        rapid.remove(id)?.let { handler.removeCallbacks(it) }
+    }
+
+    private fun joystick(m: Mapping, kc: Int, down: Boolean) {
+        val set = joyKeys.getOrPut(m.id) { mutableSetOf() }
+        if (down) set.add(kc) else set.remove(kc)
+
+        if (set.isEmpty()) {
+            if (engine.isDown(m.id)) {
+                engine.move(m.id, m.x, m.y)
+                engine.up(m.id)
+            }
+            return
+        }
+        if (!engine.isDown(m.id)) {
+            engine.down(m.id, m.x, m.y)
+            handler.postDelayed({
+                val s = joyKeys[m.id]
+                if (s != null && s.isNotEmpty() && engine.isDown(m.id)) {
+                    val t = joyTarget(m, s)
+                    engine.move(m.id, t.first, t.second)
+                }
+            }, 60L)
+        } else {
+            val t = joyTarget(m, set)
+            engine.move(m.id, t.first, t.second)
+        }
+    }
+
+    private fun joyTarget(m: Mapping, set: Set<Int>): Pair<Float, Float> {
+        var dx = 0f
+        var dy = 0f
+        if (set.contains(m.left)) dx -= 1f
+        if (set.contains(m.right)) dx += 1f
+        if (set.contains(m.up)) dy -= 1f
+        if (set.contains(m.down)) dy += 1f
+        if (dx != 0f && dy != 0f) {
+            dx *= 0.7071f
+            dy *= 0.7071f
+        }
+        return Pair(m.x + dx * m.size, m.y + dy * m.size)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::overlay.isInitialized) overlay.refreshMarkers()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
+
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        if (::overlay.isInitialized) overlay.removeAll()
+        instance = null
+        return super.onUnbind(intent)
+    }
 }
