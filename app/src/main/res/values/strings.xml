@@ -1,0 +1,3 @@
+<resources>
+    <string name="service_desc">Maps keyboard/gamepad keys to on-screen touches.</string>
+</resources>
