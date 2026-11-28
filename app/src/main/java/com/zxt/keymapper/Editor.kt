@@ -79,6 +79,7 @@ class EditorView(ctx: Context, val list: MutableList<Mapping>) : View(ctx) {
     var selected: Mapping? = null
     var assignStep = -1
     var onHint: (String) -> Unit = {}
+    var lastKey = ""
 
     private val d = ctx.resources.displayMetrics.density
     private val painter = MappingPainter(d)
@@ -215,6 +216,10 @@ class EditorView(ctx: Context, val list: MutableList<Mapping>) : View(ctx) {
     }
 
     fun onKey(e: KeyEvent): Boolean {
+        if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
+            lastKey = Keys.name(e.keyCode)
+            refreshHint()
+        }
         val s = selected ?: return false
         if (assignStep < 0) return false
         if (e.action != KeyEvent.ACTION_DOWN || e.repeatCount > 0) return true

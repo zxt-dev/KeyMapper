@@ -112,7 +112,7 @@ class OverlayManager(private val svc: KeyMapperService) {
         bar.setPadding((6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt())
         scroll.addView(bar)
 
-        val r = FrameLayout(ctx)
+        val r = KeyRoot(ctx) { e -> editor?.onKey(e) ?: false }
         r.addView(canvas, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val hlp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         hlp.topMargin = (36 * d).toInt()
@@ -272,7 +272,7 @@ class OverlayManager(private val svc: KeyMapperService) {
         val ctx = ContextThemeWrapper(svc, android.R.style.Theme_DeviceDefault)
         val ev = EditorView(ctx, work)
         val hint = hintView(ctx)
-        ev.onHint = { hint.text = it }
+        ev.onHint = { hint.text = it + (if (ev.lastKey.isEmpty()) "" else "\nLast key seen: " + ev.lastKey) }
 
         val bar = LinearLayout(ctx)
         bar.orientation = LinearLayout.HORIZONTAL
@@ -309,7 +309,10 @@ class OverlayManager(private val svc: KeyMapperService) {
         add("Cancel") { closeOverlay() }
 
         val r = assemble(ctx, ev, hint, bar)
-        wm.addView(r, fullParams(true))
+        val lp = fullParams(true)
+        lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+        wm.addView(r, lp)
+        r.post { r.requestFocus() }
         root = r
         editor = ev
         ev.refreshHint()
@@ -360,5 +363,17 @@ class OverlayManager(private val svc: KeyMapperService) {
         editor = null
         showFab()
         refreshMarkers()
+    }
+}
+
+/** Root of the editor window. Also catches hardware keys directly when the window has focus. */
+private class KeyRoot(ctx: Context, private val onKey: (KeyEvent) -> Boolean) : FrameLayout(ctx) {
+    init {
+        isFocusableInTouchMode = true
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (onKey(event)) return true
+        return super.dispatchKeyEvent(event)
     }
 }
