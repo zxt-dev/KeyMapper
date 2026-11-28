@@ -26,10 +26,16 @@ jobs:
         with:
           name: KeyMapper-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
-      - name: Publish public release
+      - name: Publish releases
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.run_number }}
+          MSG: ${{ github.event.head_commit.message }}
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk KeyMapper.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "KeyMapper-build-${RUN}.apk"
+          # one permanent release per build, never deleted
+          gh release create "build-${RUN}" "KeyMapper-build-${RUN}.apk" --title "Build ${RUN}" --notes "$MSG"
+          # stable link that always points at the newest build
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest KeyMapper.apk --title "Latest build" --notes "Auto-built from the latest commit on main. Install KeyMapper.apk on your phone."
+          gh release create latest KeyMapper.apk --title "Latest (build ${RUN})" --notes "Same as build-${RUN}. $MSG"
