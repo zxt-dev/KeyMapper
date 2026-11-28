@@ -464,7 +464,7 @@ fun App(vm: AppVM) {
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when (tab) {
-                0 -> GamesScreen(vm)
+                0 -> GamesScreen(vm) { tab = 1 }
                 1 -> ButtonsScreen(vm)
                 2 -> MacrosScreen(vm)
                 else -> HomeScreen(vm)
@@ -484,6 +484,7 @@ fun HomeScreen(vm: AppVM) {
     var markers by remember(vm.version) { mutableStateOf(Store.showMarkers(ctx)) }
     var pauseKey by remember(vm.version) { mutableIntStateOf(Store.pauseKey(ctx)) }
     var aimKey by remember(vm.version) { mutableIntStateOf(Store.aimKey(ctx)) }
+    var hideKey by remember(vm.version) { mutableIntStateOf(Store.hideKey(ctx)) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -546,6 +547,17 @@ fun HomeScreen(vm: AppVM) {
                 aimKey = it
                 Store.setAimKey(ctx, it)
                 KeyMapperService.instance?.reload()
+            }
+            Spacer(Modifier.height(8.dp))
+            KeyPick("Hide / show overlay", hideKey) {
+                hideKey = it
+                Store.setHideKey(ctx, it)
+                KeyMapperService.instance?.reload()
+            }
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton("Hide / show overlay now", null, Surface2) {
+                val svc = KeyMapperService.instance
+                if (svc == null) vm.toast("Turn on the service first") else svc.toggleHidden()
             }
         }
 
@@ -1068,7 +1080,7 @@ fun AppPicker(vm: AppVM, onPick: (AppEntry) -> Unit, onClose: () -> Unit) {
 }
 
 @Composable
-fun GameCard(vm: AppVM, g: Profile, modifier: Modifier, onUnlink: () -> Unit) {
+fun GameCard(vm: AppVM, g: Profile, modifier: Modifier, onSettings: () -> Unit, onUnlink: () -> Unit) {
     Column(
         modifier.clip(RoundedCornerShape(20.dp)).background(Surface1).padding(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -1084,15 +1096,18 @@ fun GameCard(vm: AppVM, g: Profile, modifier: Modifier, onUnlink: () -> Unit) {
             Chip("Layout", false, Modifier.weight(1f)) { vm.launch(g, true) }
             Chip("Unlink", false, Modifier.weight(1f)) { onUnlink() }
         }
+        Spacer(Modifier.height(6.dp))
+        Chip("Settings", false, Modifier.fillMaxWidth()) { onSettings() }
     }
 }
 
 @Composable
-fun GamesScreen(vm: AppVM) {
+fun GamesScreen(vm: AppVM, openButtons: () -> Unit) {
     val ctx = vm.ctx
     val games = remember(vm.version) { Store.profiles(ctx).filter { it.packageName != null } }
     var picking by remember { mutableStateOf(false) }
     var unlinking by remember { mutableStateOf<Profile?>(null) }
+    var guide by remember { mutableStateOf(false) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -1100,6 +1115,7 @@ fun GamesScreen(vm: AppVM) {
     ) {
         Header("Games", "Connect a game, then launch it with its key layout")
         PrimaryButton("Add game", Icons.Filled.Add) { picking = true }
+        PrimaryButton("How it works", null, Surface2) { guide = true }
 
         if (games.isEmpty()) {
             Card2 {
@@ -1115,12 +1131,13 @@ fun GamesScreen(vm: AppVM) {
 
         games.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { g -> GameCard(vm, g, Modifier.weight(1f)) { unlinking = g } }
+                row.forEach { g -> GameCard(vm, g, Modifier.weight(1f), { vm.setActive(g.name); openButtons() }) { unlinking = g } }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
 
+    if (guide) GuideDialog { guide = false }
     if (picking) {
         AppPicker(vm, onPick = { vm.connectGame(it.label, it.pkg); picking = false }, onClose = { picking = false })
     }
@@ -1155,5 +1172,44 @@ fun SliderRow(label: String, value: Float, min: Float, max: Float, fmt: (Float) 
             valueRange = min..max,
             colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Outline)
         )
+    }
+}
+
+
+// ---------------------------------------------------------------- guide
+
+@Composable
+fun GuideStep(n: String, title: String, body: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Box(
+            Modifier.size(28.dp).clip(CircleShape).background(Accent),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(n, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = TextHi, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(body, color = TextLo, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+fun GuideDialog(onClose: () -> Unit) {
+    FormDialog(
+        title = "How it works",
+        onDismiss = onClose,
+        actions = {
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onClose) { Text("Got it", color = Accent, fontWeight = FontWeight.Bold) }
+        }
+    ) {
+        GuideStep("1", "Turn on the service", "Settings tab, Open Accessibility settings, then switch KeyMapper on.")
+        GuideStep("2", "Add a game", "Games tab, Add game, pick it from your apps. Each game keeps its own layout and sensitivity.")
+        GuideStep("3", "Place buttons", "Tap Layout on the game card. Tap + Tap, drag the circle onto a game button, tap Set key and press a keyboard key. Tap Save when done.")
+        GuideStep("4", "Movement and aiming", "+ Joystick asks for 4 keys (up, down, left, right). For the mouse add + Aim area, + L-click and + R-click, then press F1 in the game.")
+        GuideStep("5", "Sensitivity", "Tap Settings on the game card. Joystick, mouse and macro sliders there only change that game.")
+        GuideStep("6", "Hide the overlay", "Long-press the floating KM button or press F2 to hide everything instantly. Press F2 again to bring it back. Your keys keep working.")
     }
 }

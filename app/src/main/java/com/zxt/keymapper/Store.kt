@@ -62,4 +62,11 @@ object Store {
     fun setAimKey(c: Context, k: Int) {
         prefs(c).edit().putInt("aimKey", k).apply()
     }
+
+    fun hideKey(c: Context): Int =
+        prefs(c).getInt("hideKey", android.view.KeyEvent.KEYCODE_F2)
+
+    fun setHideKey(c: Context, k: Int) {
+        prefs(c).edit().putInt("hideKey", k).apply()
+    }
 }

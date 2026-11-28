@@ -6,6 +6,8 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.KeyEvent
@@ -29,6 +31,10 @@ class OverlayManager(private val svc: KeyMapperService) {
     private var markers: MarkerView? = null
     private var fab: TextView? = null
     private var aimView: AimView? = null
+    private val uiHandler = Handler(Looper.getMainLooper())
+
+    var hidden = false
+        private set
 
     private val cCard = 0xEE141922.toInt()
     private val cChip = 0xFF1E2430.toInt()
@@ -123,7 +129,7 @@ class OverlayManager(private val svc: KeyMapperService) {
         safeRemove(markers)
         markers = null
         if (isEditing) return
-        if (!Store.showMarkers(svc)) return
+        if (hidden || !Store.showMarkers(svc)) return
         if (svc.profile.mappings.isEmpty()) return
         val v = MarkerView(svc, svc)
         wm.addView(v, fullParams(false))
@@ -132,7 +138,7 @@ class OverlayManager(private val svc: KeyMapperService) {
 
     // ---- floating button ----
     fun showFab() {
-        if (fab != null) return
+        if (fab != null || hidden) return
         val ctx = ContextThemeWrapper(svc, android.R.style.Theme_DeviceDefault)
         val v = TextView(ctx)
         v.text = "KM"
@@ -159,15 +165,23 @@ class OverlayManager(private val svc: KeyMapperService) {
         var ox = 0
         var oy = 0
         var moved = false
+        var longFired = false
+        val longRun = Runnable {
+            longFired = true
+            svc.toggleHidden()
+        }
         v.setOnTouchListener { _, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     sx = e.rawX; sy = e.rawY; ox = lp.x; oy = lp.y; moved = false
+                    longFired = false
+                    uiHandler.postDelayed(longRun, 600L)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (e.rawX - sx).toInt()
                     val dy = (e.rawY - sy).toInt()
                     if (abs(dx) > 10 || abs(dy) > 10) moved = true
+                    if (moved) uiHandler.removeCallbacks(longRun)
                     if (moved) {
                         lp.x = ox + dx
                         lp.y = oy + dy
@@ -175,7 +189,8 @@ class OverlayManager(private val svc: KeyMapperService) {
                     }
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) openEditor()
+                    uiHandler.removeCallbacks(longRun)
+                    if (!moved && !longFired) openEditor()
                 }
             }
             true
@@ -194,6 +209,19 @@ class OverlayManager(private val svc: KeyMapperService) {
         safeRemove(aimView); aimView = null
         safeRemove(markers); markers = null
         hideFab()
+    }
+
+    // ---- instantly hide / show the on-screen overlay ----
+    fun setHidden(h: Boolean) {
+        hidden = h
+        if (h) {
+            safeRemove(markers)
+            markers = null
+            hideFab()
+        } else if (!isEditing) {
+            showFab()
+            refreshMarkers()
+        }
     }
 
     // ---- mouse aim capture ----

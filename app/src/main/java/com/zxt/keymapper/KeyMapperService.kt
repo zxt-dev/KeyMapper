@@ -29,6 +29,7 @@ class KeyMapperService : AccessibilityService() {
     private val rapid = HashMap<Int, Runnable>()
     private var pauseKey = KeyEvent.KEYCODE_GRAVE
     private var aimKey = KeyEvent.KEYCODE_F1
+    private var hideKey = KeyEvent.KEYCODE_F2
     private var aimOn = false
     private var fgPkg = ""
 
@@ -42,6 +43,7 @@ class KeyMapperService : AccessibilityService() {
         profile = Store.active(this)
         pauseKey = Store.pauseKey(this)
         aimKey = Store.aimKey(this)
+        hideKey = Store.hideKey(this)
         overlay.showFab()
         overlay.refreshMarkers()
     }
@@ -51,6 +53,7 @@ class KeyMapperService : AccessibilityService() {
         profile = Store.active(this)
         pauseKey = Store.pauseKey(this)
         aimKey = Store.aimKey(this)
+        hideKey = Store.hideKey(this)
         overlay.refreshMarkers()
     }
 
@@ -65,6 +68,12 @@ class KeyMapperService : AccessibilityService() {
         joyKeys.clear()
         rapid.values.forEach { handler.removeCallbacks(it) }
         rapid.clear()
+    }
+
+    fun toggleHidden() {
+        overlay.setHidden(!overlay.hidden)
+        val msg = if (overlay.hidden) "Overlay hidden. Press " + Keys.name(hideKey) + " to show it" else "Overlay shown"
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
 
     fun stopAim() {
@@ -115,6 +124,10 @@ class KeyMapperService : AccessibilityService() {
         }
         if (aimKey != 0 && kc == aimKey) {
             if (down && event.repeatCount == 0) toggleAim()
+            return true
+        }
+        if (hideKey != 0 && kc == hideKey) {
+            if (down && event.repeatCount == 0) toggleHidden()
             return true
         }
         if (!active || kc == 0) return false
