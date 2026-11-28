@@ -12,9 +12,14 @@ import android.view.View
 import kotlin.math.hypot
 
 /**
- * Mouse aiming. While aim mode is on, the mouse is captured (cursor hidden, relative movement).
- * Movement drags a virtual finger inside the Aim area; when it reaches the edge the finger is
- * lifted and put back in the middle. Left / right click press the mapped click buttons.
+ * Mouse aiming. The mouse is captured (relative movement) while aim mode is on.
+ *
+ * Aim lock (middle): the cursor is locked, movement drags a virtual finger inside the Aim area and
+ * the finger is put back in the middle when it reaches the edge. Left / right click press the
+ * mapped click buttons.
+ *
+ * Free aim: a visible cursor moves freely over the screen. Left / right click touch where the
+ * cursor is, and holding a button while moving drags (swipe).
  */
 class MouseAim(private val svc: KeyMapperService) {
     private val handler = Handler(Looper.getMainLooper())
@@ -24,40 +29,88 @@ class MouseAim(private val svc: KeyMapperService) {
     private var alt = false
     private var px = 0f
     private var py = 0f
+    private var sw = 1080
+    private var sh = 2400
+
+    var free = false
+        private set
+    var cursorX = 0f
+        private set
+    var cursorY = 0f
+        private set
+    var onChanged: (() -> Unit)? = null
+
+    private val freeL = 320000
+    private val freeR = 320001
 
     private fun aimMapping(): Mapping? = svc.profile.mappings.firstOrNull { it.type == MType.AIM }
     private fun camId(m: Mapping): Int = 300000 + m.id * 2 + (if (alt) 1 else 0)
     private fun btnId(t: MType): Int = 310000 + t.ordinal
 
+    fun start() {
+        free = svc.profile.aimFree
+        val sz = Screen.size(svc)
+        sw = sz.first
+        sh = sz.second
+        cursorX = sw / 2f
+        cursorY = sh / 2f
+        lastButtons = 0
+    }
+
     fun onEvent(e: MotionEvent): Boolean {
         val now = e.buttonState
         val changed = now xor lastButtons
-        if ((changed and MotionEvent.BUTTON_PRIMARY) != 0) {
-            button(MType.MOUSE_L, (now and MotionEvent.BUTTON_PRIMARY) != 0)
-        }
-        if ((changed and MotionEvent.BUTTON_SECONDARY) != 0) {
-            button(MType.MOUSE_R, (now and MotionEvent.BUTTON_SECONDARY) != 0)
-        }
-        lastButtons = now
-
+        var dx = 0f
+        var dy = 0f
         val act = e.actionMasked
         if (act == MotionEvent.ACTION_MOVE || act == MotionEvent.ACTION_HOVER_MOVE) {
-            var dx = e.x
-            var dy = e.y
+            dx = e.x
+            dy = e.y
             for (i in 0 until e.historySize) {
                 dx += e.getHistoricalX(i)
                 dy += e.getHistoricalY(i)
             }
+        }
+        val p1 = (changed and MotionEvent.BUTTON_PRIMARY) != 0
+        val p2 = (changed and MotionEvent.BUTTON_SECONDARY) != 0
+        val d1 = (now and MotionEvent.BUTTON_PRIMARY) != 0
+        val d2 = (now and MotionEvent.BUTTON_SECONDARY) != 0
+
+        if (free) {
+            if (dx != 0f || dy != 0f) moveCursor(dx, dy)
+            if (p1) freePress(freeL, d1)
+            if (p2) freePress(freeR, d2)
+        } else {
+            if (p1) button(MType.MOUSE_L, d1)
+            if (p2) button(MType.MOUSE_R, d2)
             val a = aimMapping()
             if (a != null && (dx != 0f || dy != 0f)) move(a, dx, dy)
         }
+        lastButtons = now
         return true
     }
 
+    private fun factor(): Float = 800f / svc.profile.mouseDpi.coerceAtLeast(100f)
+
+    // ----- free aim -----
+    private fun moveCursor(dx: Float, dy: Float) {
+        val p = svc.profile
+        val k = factor()
+        cursorX = (cursorX + dx * p.mouseX * k).coerceIn(0f, sw.toFloat())
+        cursorY = (cursorY + dy * p.mouseY * k).coerceIn(0f, sh.toFloat())
+        if (svc.engine.isDown(freeL)) svc.engine.move(freeL, cursorX, cursorY)
+        if (svc.engine.isDown(freeR)) svc.engine.move(freeR, cursorX, cursorY)
+        onChanged?.invoke()
+    }
+
+    private fun freePress(id: Int, down: Boolean) {
+        if (down) svc.engine.down(id, cursorX, cursorY) else svc.engine.up(id)
+    }
+
+    // ----- aim lock -----
     private fun move(a: Mapping, dx: Float, dy: Float) {
         val p = svc.profile
-        // mouse DPI normalises movement so the same sensitivity feels the same on any mouse
-        val k = 800f / p.mouseDpi.coerceAtLeast(100f)
+        val k = factor()
         if (curId < 0) {
             curId = camId(a)
             px = a.x
@@ -98,6 +151,8 @@ class MouseAim(private val svc: KeyMapperService) {
         release()
         svc.engine.up(btnId(MType.MOUSE_L))
         svc.engine.up(btnId(MType.MOUSE_R))
+        svc.engine.up(freeL)
+        svc.engine.up(freeR)
         lastButtons = 0
     }
 }
@@ -109,6 +164,12 @@ class AimView(ctx: Context, private val svc: KeyMapperService, private val aim: 
         style = Paint.Style.STROKE
         strokeWidth = 2 * d
         color = 0x884DA3FF.toInt()
+    }
+    private val cursorFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCCFFFFFF.toInt() }
+    private val cursorRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.5f * d
+        color = 0xFF4DA3FF.toInt()
     }
     private val pill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCC141922.toInt() }
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -123,6 +184,12 @@ class AimView(ctx: Context, private val svc: KeyMapperService, private val aim: 
         isFocusable = true
         isFocusableInTouchMode = true
         setOnCapturedPointerListener { _, e -> aim.onEvent(e) }
+        aim.onChanged = { invalidate() }
+    }
+
+    override fun onDetachedFromWindow() {
+        aim.onChanged = null
+        super.onDetachedFromWindow()
     }
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
@@ -132,10 +199,17 @@ class AimView(ctx: Context, private val svc: KeyMapperService, private val aim: 
 
     override fun onDraw(c: Canvas) {
         getLocationOnScreen(loc)
-        val a = svc.profile.mappings.firstOrNull { it.type == MType.AIM }
-        if (a != null) c.drawCircle(a.x - loc[0], a.y - loc[1], a.size, ring)
-        val w = 150 * d
+        if (aim.free) {
+            val cx = aim.cursorX - loc[0]
+            val cy = aim.cursorY - loc[1]
+            c.drawCircle(cx, cy, 6 * d, cursorFill)
+            c.drawCircle(cx, cy, 13 * d, cursorRing)
+        } else {
+            val a = svc.profile.mappings.firstOrNull { it.type == MType.AIM }
+            if (a != null) c.drawCircle(a.x - loc[0], a.y - loc[1], a.size, ring)
+        }
+        val w = 160 * d
         c.drawRoundRect(width / 2f - w / 2, 36 * d, width / 2f + w / 2, 66 * d, 15 * d, 15 * d, pill)
-        c.drawText("AIM MODE ON", width / 2f, 56 * d, txt)
+        c.drawText(if (aim.free) "FREE AIM ON" else "AIM LOCK ON", width / 2f, 56 * d, txt)
     }
 }

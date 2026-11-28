@@ -86,13 +86,14 @@ class KeyMapperService : AccessibilityService() {
             Toast.makeText(this, "Aim mode OFF", Toast.LENGTH_SHORT).show()
             return
         }
-        if (profile.mappings.none { it.type == MType.AIM }) {
+        if (!profile.aimFree && profile.mappings.none { it.type == MType.AIM }) {
             Toast.makeText(this, "Add an Aim area in the editor first", Toast.LENGTH_LONG).show()
             return
         }
         aimOn = true
+        aim.start()
         overlay.setAim(true)
-        Toast.makeText(this, "Aim mode ON", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, if (profile.aimFree) "Free aim ON" else "Aim lock ON", Toast.LENGTH_SHORT).show()
     }
 
     private fun toggleActive() {

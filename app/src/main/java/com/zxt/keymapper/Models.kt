@@ -154,6 +154,7 @@ class Profile(
     var mouseX = 1f
     var mouseY = 1f
     var mouseDpi = 800f
+    var aimFree = false
 
     fun nextId(): Int = (mappings.maxOfOrNull { it.id } ?: 0) + 1
     fun nextMacroId(): Int = (macros.maxOfOrNull { it.id } ?: 0) + 1
@@ -175,6 +176,7 @@ class Profile(
         o.put("mouseX", mouseX.toDouble())
         o.put("mouseY", mouseY.toDouble())
         o.put("mouseDpi", mouseDpi.toDouble())
+        o.put("aimFree", aimFree)
         return o
     }
 
@@ -189,6 +191,7 @@ class Profile(
             p.mouseX = o.optDouble("mouseX", 1.0).toFloat()
             p.mouseY = o.optDouble("mouseY", 1.0).toFloat()
             p.mouseDpi = o.optDouble("mouseDpi", 800.0).toFloat()
+            p.aimFree = o.optBoolean("aimFree", false)
             val a = o.optJSONArray("mappings")
             if (a != null) {
                 for (i in 0 until a.length()) p.mappings.add(Mapping.fromJson(a.getJSONObject(i)))

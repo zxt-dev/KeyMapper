@@ -667,6 +667,22 @@ fun ButtonsScreen(vm: AppVM) {
             }
             Spacer(Modifier.height(8.dp))
             Text("Mouse (aim mode)", color = TextHi, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("Aim lock (middle)", !active.aimFree, Modifier.weight(1f)) {
+                    active.aimFree = false
+                    vm.save(active)
+                }
+                Chip("Free aim", active.aimFree, Modifier.weight(1f)) {
+                    active.aimFree = true
+                    vm.save(active)
+                }
+            }
+            Text(
+                if (active.aimFree) "Cursor moves freely. Click taps where it is, hold and drag to swipe."
+                else "Cursor is locked in the middle. Moving the mouse turns the camera.",
+                color = TextLo, fontSize = 12.sp
+            )
             SliderRow("Mouse X sensitivity", active.mouseX, 0.1f, 5f, { "%.2fx".format(it) }) {
                 active.mouseX = Math.round(it * 20f) / 20f
                 vm.save(active)
