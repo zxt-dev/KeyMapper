@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="km_bg">#0E1116</color>
+    <color name="km_surface">#161B22</color>
+    <color name="km_icon_bg">#7C5CFF</color>
+</resources>

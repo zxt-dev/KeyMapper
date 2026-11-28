@@ -12,9 +12,14 @@ class KeyMapperService : AccessibilityService() {
 
     companion object {
         var instance: KeyMapperService? = null
+
+        // true while the KeyMapper app screen is open, so typing / picking keys there is not hijacked
+        @Volatile
+        var uiOpen = false
     }
 
     lateinit var engine: TouchEngine
+    lateinit var macros: MacroRunner
     lateinit var overlay: OverlayManager
     var profile: Profile = Profile("Default")
     private var active = true
@@ -26,6 +31,7 @@ class KeyMapperService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         engine = TouchEngine(this)
+        macros = MacroRunner(engine, handler)
         overlay = OverlayManager(this)
         profile = Store.active(this)
         overlay.showFab()
@@ -38,7 +44,12 @@ class KeyMapperService : AccessibilityService() {
         overlay.refreshMarkers()
     }
 
+    fun testMacro(m: Macro) {
+        macros.start(m, false)
+    }
+
     private fun releaseAllState() {
+        macros.stopAll()
         engine.releaseAll()
         joyKeys.clear()
         rapid.values.forEach { handler.removeCallbacks(it) }
@@ -53,6 +64,7 @@ class KeyMapperService : AccessibilityService() {
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         if (overlay.isEditing) return overlay.onKey(event)
+        if (uiOpen) return false
         val kc = event.keyCode
         val down = event.action == KeyEvent.ACTION_DOWN
 
@@ -63,6 +75,12 @@ class KeyMapperService : AccessibilityService() {
         }
         if (!active || kc == 0) return false
 
+        for (mc in profile.macros) {
+            if (mc.key == kc) {
+                macroKey(mc, down, event.repeatCount)
+                return true
+            }
+        }
         for (m in profile.mappings) {
             if (m.type == MType.JOYSTICK) {
                 if (kc == m.up || kc == m.down || kc == m.left || kc == m.right) {
@@ -75,6 +93,21 @@ class KeyMapperService : AccessibilityService() {
             }
         }
         return false
+    }
+
+    private fun macroKey(mc: Macro, down: Boolean, repeat: Int) {
+        when (mc.mode) {
+            MMode.ONCE -> if (down && repeat == 0) macros.start(mc, false)
+            MMode.HOLD_LOOP -> {
+                if (down && repeat == 0) macros.start(mc, true)
+                else if (!down) macros.stop(mc.id)
+            }
+            MMode.TOGGLE -> {
+                if (down && repeat == 0) {
+                    if (macros.isRunning(mc.id)) macros.stop(mc.id) else macros.start(mc, true)
+                }
+            }
+        }
     }
 
     private fun button(m: Mapping, down: Boolean, repeat: Int) {

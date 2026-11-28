@@ -23,12 +23,12 @@ class MappingPainter(private val d: Float) {
     }
 
     private fun colorOf(m: Mapping, sel: Boolean): Int {
-        if (sel) return 0xFFFFC107.toInt()
+        if (sel) return 0xFFFFD166.toInt()
         return when (m.type) {
-            MType.TAP -> 0xFF2196F3.toInt()
-            MType.HOLD -> 0xFF9C27B0.toInt()
-            MType.RAPID -> 0xFFFF5722.toInt()
-            MType.JOYSTICK -> 0xFF4CAF50.toInt()
+            MType.TAP -> 0xFF7C5CFF.toInt()
+            MType.HOLD -> 0xFFFF5C93.toInt()
+            MType.RAPID -> 0xFFFF9F43.toInt()
+            MType.JOYSTICK -> 0xFF22D3A5.toInt()
         }
     }
 
@@ -74,9 +74,9 @@ class EditorView(ctx: Context, val list: MutableList<Mapping>) : View(ctx) {
     private val names = arrayOf("UP", "DOWN", "LEFT", "RIGHT")
 
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xAAFFC107.toInt(); strokeWidth = 1.5f * d
+        color = 0xAAFFD166.toInt(); strokeWidth = 1.5f * d
     }
-    private val box = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xE6000000.toInt() }
+    private val box = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xEE141922.toInt() }
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE; textSize = 14 * d; textAlign = Paint.Align.CENTER
     }
@@ -95,7 +95,7 @@ class EditorView(ctx: Context, val list: MutableList<Mapping>) : View(ctx) {
         val t = "X ${s.x.toInt()}   Y ${s.y.toInt()}"
         val tw = label.measureText(t)
         val top = (cy - painter.r - 46 * d).coerceAtLeast(4 * d)
-        c.drawRect(cx - tw / 2 - 8 * d, top, cx + tw / 2 + 8 * d, top + 28 * d, box)
+        c.drawRoundRect(cx - tw / 2 - 10 * d, top, cx + tw / 2 + 10 * d, top + 28 * d, 14 * d, 14 * d, box)
         c.drawText(t, cx, top + 20 * d, label)
     }
 
@@ -186,7 +186,7 @@ class EditorView(ctx: Context, val list: MutableList<Mapping>) : View(ctx) {
 
     fun startAssign() {
         if (selected == null) {
-            onHint("Select a button first, then press Key")
+            onHint("Select a button first, then press Set key")
             return
         }
         assignStep = 0
@@ -220,7 +220,7 @@ class EditorView(ctx: Context, val list: MutableList<Mapping>) : View(ctx) {
         val pos = "X ${s.x.toInt()}  Y ${s.y.toInt()}"
         return when (s.type) {
             MType.JOYSTICK ->
-                "JOYSTICK  ${Keys.name(s.up)}/${Keys.name(s.down)}/${Keys.name(s.left)}/${Keys.name(s.right)} (up/down/left/right)  radius ${s.size.toInt()}  $pos"
+                "JOYSTICK  ${Keys.name(s.up)}/${Keys.name(s.down)}/${Keys.name(s.left)}/${Keys.name(s.right)}  radius ${s.size.toInt()}  $pos"
             MType.RAPID -> "RAPID TAP  key ${Keys.name(s.key)}  every ${s.interval} ms  $pos"
             MType.HOLD -> "HOLD  key ${Keys.name(s.key)}  $pos"
             MType.TAP -> "TAP  key ${Keys.name(s.key)}  $pos"
@@ -252,5 +252,117 @@ class MarkerView(ctx: Context, private val svc: KeyMapperService) : View(ctx) {
         for (m in svc.profile.mappings) {
             painter.draw(c, m, loc[0].toFloat(), loc[1].toFloat(), false, 110)
         }
+    }
+}
+
+/** Full-screen recorder: tap / swipe on it and the gestures plus timing become macro steps. */
+class RecorderView(ctx: Context) : View(ctx) {
+    val steps = mutableListOf<Step>()
+    var onChange: (String) -> Unit = {}
+
+    private val d = ctx.resources.displayMetrics.density
+    private var downT = 0L
+    private var downX = 0f
+    private var downY = 0f
+    private var curX = 0f
+    private var curY = 0f
+    private var touching = false
+    private var lastEnd = 0L
+    private val loc = IntArray(2)
+
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0xFF7C5CFF.toInt() }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = 4 * d; color = 0xFF22D3A5.toInt()
+    }
+    private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE; textAlign = Paint.Align.CENTER; textSize = 13 * d; typeface = Typeface.DEFAULT_BOLD
+    }
+
+    override fun onDraw(c: Canvas) {
+        getLocationOnScreen(loc)
+        val ox = loc[0].toFloat()
+        val oy = loc[1].toFloat()
+        c.drawColor(0x44000000)
+        var n = 0
+        for (s in steps) {
+            if (s.type == StepType.WAIT) continue
+            n++
+            if (s.type == StepType.SWIPE) {
+                c.drawLine(s.x - ox, s.y - oy, s.x2 - ox, s.y2 - oy, stroke)
+                c.drawCircle(s.x2 - ox, s.y2 - oy, 8 * d, fill)
+            }
+            c.drawCircle(s.x - ox, s.y - oy, 18 * d, fill)
+            c.drawText(n.toString(), s.x - ox, s.y - oy + 5 * d, txt)
+        }
+        if (touching) {
+            c.drawLine(downX - ox, downY - oy, curX - ox, curY - oy, stroke)
+            c.drawCircle(curX - ox, curY - oy, 22 * d, stroke)
+        }
+    }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        val rx = e.rawX
+        val ry = e.rawY
+        val now = android.os.SystemClock.uptimeMillis()
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downT = now; downX = rx; downY = ry; curX = rx; curY = ry
+                touching = true
+                invalidate()
+            }
+            MotionEvent.ACTION_MOVE -> {
+                curX = rx; curY = ry
+                invalidate()
+            }
+            MotionEvent.ACTION_UP -> {
+                if (touching) {
+                    val gap = downT - lastEnd
+                    if (steps.isNotEmpty() && gap >= 60L) steps.add(Step.wait(gap.coerceAtMost(30000L)))
+                    val dur = now - downT
+                    val moved = hypot(rx - downX, ry - downY)
+                    if (moved > 40 * d) {
+                        steps.add(Step.swipe(downX, downY, rx, ry, dur.coerceIn(80L, 3000L)))
+                    } else {
+                        steps.add(Step.tap(downX, downY, dur.coerceIn(40L, 800L)))
+                    }
+                    lastEnd = now
+                    touching = false
+                    refresh()
+                    invalidate()
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                touching = false
+                invalidate()
+            }
+        }
+        return true
+    }
+
+    fun undo() {
+        if (steps.isEmpty()) return
+        steps.removeAt(steps.size - 1)
+        if (steps.isNotEmpty() && steps.last().type == StepType.WAIT) steps.removeAt(steps.size - 1)
+        refresh()
+        invalidate()
+    }
+
+    fun clear() {
+        steps.clear()
+        refresh()
+        invalidate()
+    }
+
+    fun refresh() {
+        var acts = 0
+        var total = 0L
+        for (s in steps) {
+            if (s.type != StepType.WAIT) acts++
+            total += s.ms
+        }
+        onChange(
+            if (acts == 0) "Recording: tap or swipe on the screen. Timing is saved too."
+            else "Recording: $acts actions, ${"%.1f".format(total / 1000f)} s"
+        )
     }
 }

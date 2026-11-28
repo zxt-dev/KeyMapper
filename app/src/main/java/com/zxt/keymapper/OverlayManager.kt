@@ -1,34 +1,44 @@
 package com.zxt.keymapper
 
+import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.ContextThemeWrapper
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import kotlin.math.abs
 
 class OverlayManager(private val svc: KeyMapperService) {
 
-    private val wm = svc.getSystemService(android.content.Context.WINDOW_SERVICE) as WindowManager
+    private val wm = svc.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val d = svc.resources.displayMetrics.density
     private var root: FrameLayout? = null
     private var editor: EditorView? = null
     private var markers: MarkerView? = null
     private var fab: TextView? = null
 
+    private val cCard = 0xEE141922.toInt()
+    private val cChip = 0xFF1E2430.toInt()
+    private val cAccent = 0xFF7C5CFF.toInt()
+    private val cTeal = 0xFF22D3A5.toInt()
+    private val cDanger = 0xFFFF5C7A.toInt()
+    private val cText = 0xFFEAF0F7.toInt()
+
     val isEditing: Boolean get() = root != null
 
-    fun onKey(e: android.view.KeyEvent): Boolean = editor?.onKey(e) ?: false
+    fun onKey(e: KeyEvent): Boolean = editor?.onKey(e) ?: false
 
     private fun fullParams(touchable: Boolean): WindowManager.LayoutParams {
         var flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -54,6 +64,59 @@ class OverlayManager(private val svc: KeyMapperService) {
         try { wm.removeView(v) } catch (e: Exception) { }
     }
 
+    private fun rounded(color: Int, radiusDp: Float): GradientDrawable {
+        val g = GradientDrawable()
+        g.cornerRadius = radiusDp * d
+        g.setColor(color)
+        return g
+    }
+
+    private fun chip(ctx: Context, text: String, bg: Int, fg: Int, action: () -> Unit): TextView {
+        val t = TextView(ctx)
+        t.text = text
+        t.setTextColor(fg)
+        t.textSize = 13f
+        t.typeface = Typeface.DEFAULT_BOLD
+        t.gravity = Gravity.CENTER
+        t.background = rounded(bg, 18f)
+        t.setPadding((14 * d).toInt(), (10 * d).toInt(), (14 * d).toInt(), (10 * d).toInt())
+        t.setOnClickListener { action() }
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        val m = (4 * d).toInt()
+        lp.setMargins(m, m, m, m)
+        t.layoutParams = lp
+        return t
+    }
+
+    private fun hintView(ctx: Context): TextView {
+        val h = TextView(ctx)
+        h.setTextColor(cText)
+        h.textSize = 13f
+        h.gravity = Gravity.CENTER
+        h.background = rounded(cCard, 18f)
+        h.setPadding((16 * d).toInt(), (10 * d).toInt(), (16 * d).toInt(), (10 * d).toInt())
+        return h
+    }
+
+    private fun assemble(ctx: Context, canvas: View, hint: TextView, bar: LinearLayout): FrameLayout {
+        val scroll = HorizontalScrollView(ctx)
+        scroll.isHorizontalScrollBarEnabled = false
+        scroll.background = rounded(cCard, 24f)
+        bar.setPadding((6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt())
+        scroll.addView(bar)
+
+        val r = FrameLayout(ctx)
+        r.addView(canvas, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val hlp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        hlp.topMargin = (36 * d).toInt()
+        r.addView(hint, hlp)
+        val slp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM)
+        val m = (10 * d).toInt()
+        slp.setMargins(m, m, m, m)
+        r.addView(scroll, slp)
+        return r
+    }
+
     // ---- markers (play mode) ----
     fun refreshMarkers() {
         safeRemove(markers)
@@ -70,14 +133,15 @@ class OverlayManager(private val svc: KeyMapperService) {
     fun showFab() {
         if (fab != null) return
         val ctx = ContextThemeWrapper(svc, android.R.style.Theme_DeviceDefault)
-        val bg = GradientDrawable()
-        bg.shape = GradientDrawable.OVAL
-        bg.setColor(0x99000000.toInt())
         val v = TextView(ctx)
         v.text = "KM"
         v.textSize = 13f
+        v.typeface = Typeface.DEFAULT_BOLD
         v.gravity = Gravity.CENTER
         v.setTextColor(Color.WHITE)
+        val bg = GradientDrawable()
+        bg.shape = GradientDrawable.OVAL
+        bg.setColor(0xCC7C5CFF.toInt())
         v.background = bg
         val size = (44 * d).toInt()
         val lp = WindowManager.LayoutParams(
@@ -130,46 +194,32 @@ class OverlayManager(private val svc: KeyMapperService) {
         hideFab()
     }
 
-    // ---- editor ----
+    // ---- layout editor ----
     fun openEditor() {
         if (isEditing) return
         svc.engine.releaseAll()
+        svc.macros.stopAll()
         safeRemove(markers); markers = null
         hideFab()
 
         val work = svc.profile.mappings.map { it.copy() }.toMutableList()
         val ctx = ContextThemeWrapper(svc, android.R.style.Theme_DeviceDefault)
         val ev = EditorView(ctx, work)
-
-        val hint = TextView(ctx)
-        hint.setTextColor(Color.WHITE)
-        hint.setBackgroundColor(0xCC000000.toInt())
-        hint.textSize = 13f
-        hint.gravity = Gravity.CENTER
-        hint.setPadding((12 * d).toInt(), (28 * d).toInt(), (12 * d).toInt(), (8 * d).toInt())
+        val hint = hintView(ctx)
         ev.onHint = { hint.text = it }
 
         val bar = LinearLayout(ctx)
         bar.orientation = LinearLayout.HORIZONTAL
-        bar.setBackgroundColor(0xDD000000.toInt())
-        bar.setPadding((4 * d).toInt(), (4 * d).toInt(), (4 * d).toInt(), (4 * d).toInt())
 
-        fun add(label: String, action: () -> Unit) {
-            val b = Button(ctx)
-            b.text = label
-            b.isAllCaps = false
-            b.textSize = 12f
-            b.minWidth = 0
-            b.minimumWidth = 0
-            b.setOnClickListener { action() }
-            bar.addView(b)
+        fun add(label: String, bg: Int = cChip, fg: Int = cText, action: () -> Unit) {
+            bar.addView(chip(ctx, label, bg, fg, action))
         }
 
         add("+ Tap") { ev.add(MType.TAP) }
         add("+ Joystick") { ev.add(MType.JOYSTICK) }
         add("+ Hold") { ev.add(MType.HOLD) }
         add("+ Rapid") { ev.add(MType.RAPID) }
-        add("Set key") { ev.startAssign() }
+        add("Set key", cAccent, Color.WHITE) { ev.startAssign() }
         add("<1") { ev.nudge(-1f, 0f) }
         add(">1") { ev.nudge(1f, 0f) }
         add("^1") { ev.nudge(0f, -1f) }
@@ -180,30 +230,61 @@ class OverlayManager(private val svc: KeyMapperService) {
         add("v10") { ev.nudge(0f, 10f) }
         add("Size -") { ev.adjust(-1) }
         add("Size +") { ev.adjust(1) }
-        add("Delete") { ev.deleteSelected() }
-        add("Save") {
+        add("Delete", cDanger, Color.WHITE) { ev.deleteSelected() }
+        add("Save", cTeal, 0xFF06241C.toInt()) {
             svc.profile.mappings.clear()
             svc.profile.mappings.addAll(ev.list)
             Store.saveProfile(svc, svc.profile)
-            closeEditor()
+            closeOverlay()
         }
-        add("Cancel") { closeEditor() }
+        add("Cancel") { closeOverlay() }
 
-        val scroll = HorizontalScrollView(ctx)
-        scroll.addView(bar)
-
-        val r = FrameLayout(ctx)
-        r.addView(ev, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        r.addView(hint, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
-        r.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
-
+        val r = assemble(ctx, ev, hint, bar)
         wm.addView(r, fullParams(true))
         root = r
         editor = ev
         ev.refreshHint()
     }
 
-    private fun closeEditor() {
+    // ---- macro recorder ----
+    fun openRecorder() {
+        if (isEditing) return
+        svc.engine.releaseAll()
+        svc.macros.stopAll()
+        safeRemove(markers); markers = null
+        hideFab()
+
+        val ctx = ContextThemeWrapper(svc, android.R.style.Theme_DeviceDefault)
+        val rv = RecorderView(ctx)
+        val hint = hintView(ctx)
+        rv.onChange = { hint.text = it }
+
+        val bar = LinearLayout(ctx)
+        bar.orientation = LinearLayout.HORIZONTAL
+        bar.addView(chip(ctx, "Undo", cChip, cText) { rv.undo() })
+        bar.addView(chip(ctx, "Clear", cChip, cText) { rv.clear() })
+        bar.addView(chip(ctx, "Save macro", cTeal, 0xFF06241C.toInt()) {
+            if (rv.steps.isEmpty()) {
+                Toast.makeText(svc, "Nothing recorded yet", Toast.LENGTH_SHORT).show()
+            } else {
+                val mc = Macro(svc.profile.nextMacroId(), "Macro " + (svc.profile.macros.size + 1))
+                mc.steps.addAll(rv.steps)
+                svc.profile.macros.add(mc)
+                Store.saveProfile(svc, svc.profile)
+                closeOverlay()
+                Toast.makeText(svc, "Saved. Open KeyMapper > Macros to set its key.", Toast.LENGTH_LONG).show()
+            }
+        })
+        bar.addView(chip(ctx, "Cancel", cDanger, Color.WHITE) { closeOverlay() })
+
+        val r = assemble(ctx, rv, hint, bar)
+        wm.addView(r, fullParams(true))
+        root = r
+        editor = null
+        rv.refresh()
+    }
+
+    private fun closeOverlay() {
         safeRemove(root)
         root = null
         editor = null
