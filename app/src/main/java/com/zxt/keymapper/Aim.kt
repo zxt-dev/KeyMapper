@@ -27,8 +27,12 @@ class MouseAim(private val svc: KeyMapperService) {
     private var lastButtons = 0
     private var curId = -1
     private var alt = false
-    private var px = 0f
-    private var py = 0f
+    var px = 0f
+        private set
+    var py = 0f
+        private set
+    var events = 0
+        private set
     private var sw = 1080
     private var sh = 2400
 
@@ -55,9 +59,13 @@ class MouseAim(private val svc: KeyMapperService) {
         cursorX = sw / 2f
         cursorY = sh / 2f
         lastButtons = 0
+        events = 0
+        px = 0f
+        py = 0f
     }
 
     fun onEvent(e: MotionEvent): Boolean {
+        events++
         val now = e.buttonState
         val changed = now xor lastButtons
         var dx = 0f
@@ -87,6 +95,7 @@ class MouseAim(private val svc: KeyMapperService) {
             if (a != null && (dx != 0f || dy != 0f)) move(a, dx, dy)
         }
         lastButtons = now
+        onChanged?.invoke()
         return true
     }
 
@@ -206,10 +215,17 @@ class AimView(ctx: Context, private val svc: KeyMapperService, private val aim: 
             c.drawCircle(cx, cy, 13 * d, cursorRing)
         } else {
             val a = svc.profile.mappings.firstOrNull { it.type == MType.AIM }
-            if (a != null) c.drawCircle(a.x - loc[0], a.y - loc[1], a.size, ring)
+            if (a != null) {
+                val ax = a.x - loc[0]
+                val ay = a.y - loc[1]
+                c.drawCircle(ax, ay, a.size, ring)
+                c.drawCircle(ax, ay, 5 * d, cursorFill)
+                c.drawCircle(ax, ay, 12 * d, cursorRing)
+                if (aim.px != 0f || aim.py != 0f) c.drawCircle(aim.px - loc[0], aim.py - loc[1], 7 * d, cursorFill)
+            }
         }
-        val w = 160 * d
+        val w = 210 * d
         c.drawRoundRect(width / 2f - w / 2, 36 * d, width / 2f + w / 2, 66 * d, 15 * d, 15 * d, pill)
-        c.drawText(if (aim.free) "FREE AIM ON" else "AIM LOCK ON", width / 2f, 56 * d, txt)
+        c.drawText((if (aim.free) "FREE AIM" else "AIM LOCK") + ": " + aim.events + " mouse events", width / 2f, 56 * d, txt)
     }
 }

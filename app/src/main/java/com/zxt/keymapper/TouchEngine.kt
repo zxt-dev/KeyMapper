@@ -76,7 +76,8 @@ class TouchEngine(private val svc: AccessibilityService) {
             val prev = p.stroke
             val s: GestureDescription.StrokeDescription
             if (prev == null) {
-                path.moveTo(p.x, p.y)
+                path.moveTo(p.lastX, p.lastY)
+                if (p.lastX != p.x || p.lastY != p.y) path.lineTo(p.x, p.y)
                 s = GestureDescription.StrokeDescription(path, 0, segMs, !ending)
             } else {
                 path.moveTo(p.lastX, p.lastY)

@@ -30,6 +30,7 @@ class OverlayManager(private val svc: KeyMapperService) {
     private var editor: EditorView? = null
     private var markers: MarkerView? = null
     private var fab: TextView? = null
+    private var aimFab: TextView? = null
     private var aimView: AimView? = null
     private val uiHandler = Handler(Looper.getMainLooper())
 
@@ -197,11 +198,43 @@ class OverlayManager(private val svc: KeyMapperService) {
         }
         wm.addView(v, lp)
         fab = v
+        showAimFab(lp.y + (54 * d).toInt())
     }
 
     private fun hideFab() {
         safeRemove(fab)
         fab = null
+        safeRemove(aimFab)
+        aimFab = null
+    }
+
+    // second floating button: tap to start / stop mouse aim mode (no keyboard needed)
+    private fun showAimFab(y: Int) {
+        if (aimFab != null) return
+        val ctx = ContextThemeWrapper(svc, android.R.style.Theme_DeviceDefault)
+        val v = TextView(ctx)
+        v.text = "AIM"
+        v.textSize = 11f
+        v.typeface = Typeface.DEFAULT_BOLD
+        v.gravity = Gravity.CENTER
+        v.setTextColor(Color.WHITE)
+        val bg = GradientDrawable()
+        bg.shape = GradientDrawable.OVAL
+        bg.setColor(0xCC4DA3FF.toInt())
+        v.background = bg
+        val size = (44 * d).toInt()
+        val lp = WindowManager.LayoutParams(
+            size, size,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        )
+        lp.gravity = Gravity.TOP or Gravity.START
+        lp.x = 0
+        lp.y = y
+        v.setOnClickListener { svc.toggleAim() }
+        wm.addView(v, lp)
+        aimFab = v
     }
 
     fun removeAll() {

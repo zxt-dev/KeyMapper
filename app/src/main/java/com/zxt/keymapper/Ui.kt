@@ -89,6 +89,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 // ---------------------------------------------------------------- state holder
@@ -485,6 +486,15 @@ fun HomeScreen(vm: AppVM) {
     var pauseKey by remember(vm.version) { mutableIntStateOf(Store.pauseKey(ctx)) }
     var aimKey by remember(vm.version) { mutableIntStateOf(Store.aimKey(ctx)) }
     var hideKey by remember(vm.version) { mutableIntStateOf(Store.hideKey(ctx)) }
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(400L)
+            tick++
+        }
+    }
+    val keysSeen = remember(tick) { KeyMapperService.keysSeen }
+    val lastKey = remember(tick) { KeyMapperService.lastKeyName }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -531,6 +541,30 @@ fun HomeScreen(vm: AppVM) {
                     },
                     colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = Color.White)
                 )
+            }
+        }
+
+        Card2 {
+            Text("Keyboard and mouse test", color = TextHi, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Press keys on your physical keyboard. If Keys received stays at 0, Android is not passing keys to KeyMapper.",
+                color = TextLo, fontSize = 12.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth()) {
+                Text("Keys received", color = TextLo, modifier = Modifier.weight(1f))
+                Text(keysSeen.toString(), color = if (keysSeen > 0) Teal else Danger, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth()) {
+                Text("Last key", color = TextLo, modifier = Modifier.weight(1f))
+                Text(if (lastKey.isEmpty()) "none yet" else lastKey, color = TextHi)
+            }
+            Spacer(Modifier.height(12.dp))
+            PrimaryButton("Start / stop aim mode now", null, Surface2) {
+                val svc = KeyMapperService.instance
+                if (svc == null) vm.toast("Turn on the service first") else svc.toggleAim()
             }
         }
 

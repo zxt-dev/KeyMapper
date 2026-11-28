@@ -1,6 +1,7 @@
 package com.zxt.keymapper
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
@@ -16,6 +17,13 @@ class KeyMapperService : AccessibilityService() {
         // true while the KeyMapper app screen is open, so typing / picking keys there is not hijacked
         @Volatile
         var uiOpen = false
+
+        // key diagnostics shown in the Settings tab
+        @Volatile
+        var keysSeen = 0
+
+        @Volatile
+        var lastKeyName = ""
     }
 
     lateinit var engine: TouchEngine
@@ -36,6 +44,12 @@ class KeyMapperService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        // make sure hardware key events are routed to this service
+        val info = serviceInfo
+        if (info != null) {
+            info.flags = info.flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+            serviceInfo = info
+        }
         engine = TouchEngine(this)
         macros = MacroRunner(engine, handler) { profile.macroSpeed }
         aim = MouseAim(this)
@@ -89,7 +103,7 @@ class KeyMapperService : AccessibilityService() {
         Toast.makeText(this, "Could not capture the mouse on this phone", Toast.LENGTH_LONG).show()
     }
 
-    private fun toggleAim() {
+    fun toggleAim() {
         if (aimOn) {
             stopAim()
             Toast.makeText(this, "Aim mode OFF", Toast.LENGTH_SHORT).show()
@@ -112,6 +126,10 @@ class KeyMapperService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            keysSeen++
+            lastKeyName = Keys.name(event.keyCode)
+        }
         if (overlay.isEditing) return overlay.onKey(event)
         if (uiOpen) return false
         val kc = event.keyCode
