@@ -7,7 +7,7 @@ import android.view.WindowManager
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class MType { TAP, HOLD, RAPID, JOYSTICK }
+enum class MType { TAP, HOLD, RAPID, JOYSTICK, AIM, MOUSE_L, MOUSE_R }
 enum class MMode { ONCE, HOLD_LOOP, TOGGLE }
 enum class StepType { TAP, SWIPE, WAIT }
 
@@ -151,6 +151,9 @@ class Profile(
     var joyY = 1f
     var tapHold = 60L
     var macroSpeed = 1f
+    var mouseX = 1f
+    var mouseY = 1f
+    var mouseDpi = 800f
 
     fun nextId(): Int = (mappings.maxOfOrNull { it.id } ?: 0) + 1
     fun nextMacroId(): Int = (macros.maxOfOrNull { it.id } ?: 0) + 1
@@ -169,6 +172,9 @@ class Profile(
         o.put("joyY", joyY.toDouble())
         o.put("tapHold", tapHold)
         o.put("macroSpeed", macroSpeed.toDouble())
+        o.put("mouseX", mouseX.toDouble())
+        o.put("mouseY", mouseY.toDouble())
+        o.put("mouseDpi", mouseDpi.toDouble())
         return o
     }
 
@@ -180,6 +186,9 @@ class Profile(
             p.joyY = o.optDouble("joyY", 1.0).toFloat()
             p.tapHold = o.optLong("tapHold", 60L)
             p.macroSpeed = o.optDouble("macroSpeed", 1.0).toFloat()
+            p.mouseX = o.optDouble("mouseX", 1.0).toFloat()
+            p.mouseY = o.optDouble("mouseY", 1.0).toFloat()
+            p.mouseDpi = o.optDouble("mouseDpi", 800.0).toFloat()
             val a = o.optJSONArray("mappings")
             if (a != null) {
                 for (i in 0 until a.length()) p.mappings.add(Mapping.fromJson(a.getJSONObject(i)))

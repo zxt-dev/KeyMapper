@@ -212,6 +212,8 @@ fun typeColor(t: MType): Color = when (t) {
     MType.HOLD -> Pink
     MType.RAPID -> Orange
     MType.JOYSTICK -> Teal
+    MType.AIM -> Color(0xFF4DA3FF)
+    MType.MOUSE_L, MType.MOUSE_R -> Color(0xFFB388FF)
 }
 
 fun typeName(t: MType): String = when (t) {
@@ -219,11 +221,15 @@ fun typeName(t: MType): String = when (t) {
     MType.HOLD -> "Hold"
     MType.RAPID -> "Rapid tap"
     MType.JOYSTICK -> "Joystick"
+    MType.AIM -> "Aim area"
+    MType.MOUSE_L -> "Left click"
+    MType.MOUSE_R -> "Right click"
 }
 
 fun keyText(m: Mapping): String =
     if (m.type == MType.JOYSTICK)
         Keys.name(m.up) + " " + Keys.name(m.left) + " " + Keys.name(m.down) + " " + Keys.name(m.right)
+    else if (m.type == MType.AIM || m.type == MType.MOUSE_L || m.type == MType.MOUSE_R) "Mouse"
     else Keys.name(m.key)
 
 fun modeName(m: MMode): String = when (m) {
@@ -477,6 +483,7 @@ fun HomeScreen(vm: AppVM) {
     val active = remember(vm.version) { Store.active(ctx) }
     var markers by remember(vm.version) { mutableStateOf(Store.showMarkers(ctx)) }
     var pauseKey by remember(vm.version) { mutableIntStateOf(Store.pauseKey(ctx)) }
+    var aimKey by remember(vm.version) { mutableIntStateOf(Store.aimKey(ctx)) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -532,6 +539,12 @@ fun HomeScreen(vm: AppVM) {
             KeyPick("Pause / resume mappings", pauseKey) {
                 pauseKey = it
                 Store.setPauseKey(ctx, it)
+                KeyMapperService.instance?.reload()
+            }
+            Spacer(Modifier.height(8.dp))
+            KeyPick("Aim mode on / off (mouse)", aimKey) {
+                aimKey = it
+                Store.setAimKey(ctx, it)
                 KeyMapperService.instance?.reload()
             }
         }
@@ -652,6 +665,20 @@ fun ButtonsScreen(vm: AppVM) {
                 active.macroSpeed = Math.round(it * 10f) / 10f
                 vm.save(active)
             }
+            Spacer(Modifier.height(8.dp))
+            Text("Mouse (aim mode)", color = TextHi, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            SliderRow("Mouse X sensitivity", active.mouseX, 0.1f, 5f, { "%.2fx".format(it) }) {
+                active.mouseX = Math.round(it * 20f) / 20f
+                vm.save(active)
+            }
+            SliderRow("Mouse Y sensitivity", active.mouseY, 0.1f, 5f, { "%.2fx".format(it) }) {
+                active.mouseY = Math.round(it * 20f) / 20f
+                vm.save(active)
+            }
+            SliderRow("Mouse DPI (your mouse)", active.mouseDpi, 400f, 3200f, { it.toInt().toString() + " DPI" }) {
+                active.mouseDpi = (Math.round(it / 100f) * 100).toFloat()
+                vm.save(active)
+            }
         }
 
         if (active.mappings.isEmpty()) {
@@ -713,7 +740,7 @@ fun EditMappingDialog(vm: AppVM, prof: Profile, m: Mapping, onClose: () -> Unit)
     var x by remember { mutableStateOf(m.x.toInt().toString()) }
     var y by remember { mutableStateOf(m.y.toInt().toString()) }
     var p by remember {
-        mutableStateOf(if (m.type == MType.JOYSTICK) m.size.toInt().toString() else m.interval.toString())
+        mutableStateOf(if (m.type == MType.JOYSTICK || m.type == MType.AIM) m.size.toInt().toString() else m.interval.toString())
     }
     var key by remember { mutableIntStateOf(m.key) }
     var up by remember { mutableIntStateOf(m.up) }
@@ -734,7 +761,7 @@ fun EditMappingDialog(vm: AppVM, prof: Profile, m: Mapping, onClose: () -> Unit)
                 m.key = key; m.up = up; m.down = down; m.left = left; m.right = right
                 val v = p.toFloatOrNull()
                 if (v != null) {
-                    if (m.type == MType.JOYSTICK) m.size = v.coerceIn(60f, 500f)
+                    if (m.type == MType.JOYSTICK || m.type == MType.AIM) m.size = v.coerceIn(60f, 600f)
                     else if (m.type == MType.RAPID) m.interval = v.toLong().coerceIn(60L, 1000L)
                 }
                 vm.save(prof)
@@ -753,7 +780,8 @@ fun EditMappingDialog(vm: AppVM, prof: Profile, m: Mapping, onClose: () -> Unit)
             KeyPick("Right", right) { right = it }
             Field("Joystick radius (px)", p, Modifier.fillMaxWidth(), true) { p = it }
         } else {
-            KeyPick("Key", key) { key = it }
+            if (m.type == MType.TAP || m.type == MType.HOLD || m.type == MType.RAPID) KeyPick("Key", key) { key = it }
+            if (m.type == MType.AIM) Field("Aim area radius (px)", p, Modifier.fillMaxWidth(), true) { p = it }
             if (m.type == MType.RAPID) Field("Tap interval (ms)", p, Modifier.fillMaxWidth(), true) { p = it }
         }
     }

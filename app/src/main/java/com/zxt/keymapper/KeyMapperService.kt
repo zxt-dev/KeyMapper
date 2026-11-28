@@ -20,6 +20,7 @@ class KeyMapperService : AccessibilityService() {
 
     lateinit var engine: TouchEngine
     lateinit var macros: MacroRunner
+    lateinit var aim: MouseAim
     lateinit var overlay: OverlayManager
     var profile: Profile = Profile("Default")
     private var active = true
@@ -27,6 +28,8 @@ class KeyMapperService : AccessibilityService() {
     private val joyKeys = HashMap<Int, MutableSet<Int>>()
     private val rapid = HashMap<Int, Runnable>()
     private var pauseKey = KeyEvent.KEYCODE_GRAVE
+    private var aimKey = KeyEvent.KEYCODE_F1
+    private var aimOn = false
     private var fgPkg = ""
 
     override fun onServiceConnected() {
@@ -34,9 +37,11 @@ class KeyMapperService : AccessibilityService() {
         instance = this
         engine = TouchEngine(this)
         macros = MacroRunner(engine, handler) { profile.macroSpeed }
+        aim = MouseAim(this)
         overlay = OverlayManager(this)
         profile = Store.active(this)
         pauseKey = Store.pauseKey(this)
+        aimKey = Store.aimKey(this)
         overlay.showFab()
         overlay.refreshMarkers()
     }
@@ -45,6 +50,7 @@ class KeyMapperService : AccessibilityService() {
         releaseAllState()
         profile = Store.active(this)
         pauseKey = Store.pauseKey(this)
+        aimKey = Store.aimKey(this)
         overlay.refreshMarkers()
     }
 
@@ -53,11 +59,40 @@ class KeyMapperService : AccessibilityService() {
     }
 
     private fun releaseAllState() {
+        stopAim()
         macros.stopAll()
         engine.releaseAll()
         joyKeys.clear()
         rapid.values.forEach { handler.removeCallbacks(it) }
         rapid.clear()
+    }
+
+    fun stopAim() {
+        if (!aimOn) return
+        aimOn = false
+        aim.stop()
+        overlay.setAim(false)
+    }
+
+    fun aimFailed() {
+        aimOn = false
+        aim.stop()
+        Toast.makeText(this, "Could not capture the mouse on this phone", Toast.LENGTH_LONG).show()
+    }
+
+    private fun toggleAim() {
+        if (aimOn) {
+            stopAim()
+            Toast.makeText(this, "Aim mode OFF", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (profile.mappings.none { it.type == MType.AIM }) {
+            Toast.makeText(this, "Add an Aim area in the editor first", Toast.LENGTH_LONG).show()
+            return
+        }
+        aimOn = true
+        overlay.setAim(true)
+        Toast.makeText(this, "Aim mode ON", Toast.LENGTH_SHORT).show()
     }
 
     private fun toggleActive() {
@@ -75,6 +110,10 @@ class KeyMapperService : AccessibilityService() {
         // ` (backtick) pauses / resumes all mappings
         if (pauseKey != 0 && kc == pauseKey) {
             if (down && event.repeatCount == 0) toggleActive()
+            return true
+        }
+        if (aimKey != 0 && kc == aimKey) {
+            if (down && event.repeatCount == 0) toggleAim()
             return true
         }
         if (!active || kc == 0) return false

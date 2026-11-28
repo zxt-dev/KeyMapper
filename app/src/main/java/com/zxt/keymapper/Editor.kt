@@ -29,6 +29,8 @@ class MappingPainter(private val d: Float) {
             MType.HOLD -> 0xFFFF5C93.toInt()
             MType.RAPID -> 0xFFFF9F43.toInt()
             MType.JOYSTICK -> 0xFF22D3A5.toInt()
+            MType.AIM -> 0xFF4DA3FF.toInt()
+            MType.MOUSE_L, MType.MOUSE_R -> 0xFFB388FF.toInt()
         }
     }
 
@@ -37,6 +39,14 @@ class MappingPainter(private val d: Float) {
         val cy = m.y - oy
         val col = colorOf(m, sel)
         txt.alpha = a
+        if (m.type == MType.AIM) {
+            fill.color = col; fill.alpha = a / 6
+            c.drawCircle(cx, cy, m.size, fill)
+            ring.color = col; ring.alpha = a
+            c.drawCircle(cx, cy, m.size, ring)
+            c.drawText("AIM", cx, cy + 5 * d, txt)
+            return
+        }
         if (m.type == MType.JOYSTICK) {
             fill.color = col; fill.alpha = a / 4
             c.drawCircle(cx, cy, m.size, fill)
@@ -53,8 +63,13 @@ class MappingPainter(private val d: Float) {
             c.drawCircle(cx, cy, r, fill)
             ring.color = Color.WHITE; ring.alpha = a
             c.drawCircle(cx, cy, r, ring)
-            c.drawText(Keys.name(m.key).take(5), cx, cy + 5 * d, txt)
-            if (m.type != MType.TAP) c.drawText(m.type.name, cx, cy + r + 14 * d, txt)
+            val lbl = when (m.type) {
+                MType.MOUSE_L -> "LMB"
+                MType.MOUSE_R -> "RMB"
+                else -> Keys.name(m.key).take(5)
+            }
+            c.drawText(lbl, cx, cy + 5 * d, txt)
+            if (m.type == MType.HOLD || m.type == MType.RAPID) c.drawText(m.type.name, cx, cy + r + 14 * d, txt)
         }
     }
 }
@@ -101,7 +116,7 @@ class EditorView(ctx: Context, val list: MutableList<Mapping>) : View(ctx) {
 
     private fun hit(x: Float, y: Float): Mapping? {
         for (m in list.reversed()) {
-            val reach = if (m.type == MType.JOYSTICK) painter.r * 1.2f else painter.r + 8 * d
+            val reach = if (m.type == MType.JOYSTICK || m.type == MType.AIM) painter.r * 1.2f else painter.r + 8 * d
             if (hypot(m.x - x, m.y - y) <= reach) return m
         }
         return null
@@ -142,6 +157,7 @@ class EditorView(ctx: Context, val list: MutableList<Mapping>) : View(ctx) {
         val (sw, sh) = Screen.size(context)
         val nextId = (list.maxOfOrNull { it.id } ?: 0) + 1
         val m = Mapping(nextId, type, sw / 2f + (list.size % 6) * 35 * d, sh / 2f)
+        if (type == MType.AIM) m.size = 220f
         if (type == MType.JOYSTICK) {
             m.up = KeyEvent.KEYCODE_W
             m.down = KeyEvent.KEYCODE_S
@@ -176,7 +192,7 @@ class EditorView(ctx: Context, val list: MutableList<Mapping>) : View(ctx) {
     fun adjust(dir: Int) {
         val s = selected ?: return
         when (s.type) {
-            MType.JOYSTICK -> s.size = (s.size + 20f * dir).coerceIn(60f, 500f)
+            MType.JOYSTICK, MType.AIM -> s.size = (s.size + 20f * dir).coerceIn(60f, 600f)
             MType.RAPID -> s.interval = (s.interval + 10L * dir).coerceIn(60L, 1000L)
             else -> {}
         }
@@ -187,6 +203,11 @@ class EditorView(ctx: Context, val list: MutableList<Mapping>) : View(ctx) {
     fun startAssign() {
         if (selected == null) {
             onHint("Select a button first, then press Set key")
+            return
+        }
+        val t = selected!!.type
+        if (t == MType.AIM || t == MType.MOUSE_L || t == MType.MOUSE_R) {
+            onHint("This one follows the mouse, no key needed")
             return
         }
         assignStep = 0
@@ -224,6 +245,9 @@ class EditorView(ctx: Context, val list: MutableList<Mapping>) : View(ctx) {
             MType.RAPID -> "RAPID TAP  key ${Keys.name(s.key)}  every ${s.interval} ms  $pos"
             MType.HOLD -> "HOLD  key ${Keys.name(s.key)}  $pos"
             MType.TAP -> "TAP  key ${Keys.name(s.key)}  $pos"
+            MType.AIM -> "AIM AREA  radius ${s.size.toInt()}  $pos"
+            MType.MOUSE_L -> "LEFT CLICK  $pos"
+            MType.MOUSE_R -> "RIGHT CLICK  $pos"
         }
     }
 

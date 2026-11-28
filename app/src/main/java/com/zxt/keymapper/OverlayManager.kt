@@ -28,6 +28,7 @@ class OverlayManager(private val svc: KeyMapperService) {
     private var editor: EditorView? = null
     private var markers: MarkerView? = null
     private var fab: TextView? = null
+    private var aimView: AimView? = null
 
     private val cCard = 0xEE141922.toInt()
     private val cChip = 0xFF1E2430.toInt()
@@ -190,13 +191,50 @@ class OverlayManager(private val svc: KeyMapperService) {
 
     fun removeAll() {
         safeRemove(root); root = null; editor = null
+        safeRemove(aimView); aimView = null
         safeRemove(markers); markers = null
         hideFab()
+    }
+
+    // ---- mouse aim capture ----
+    fun setAim(on: Boolean) {
+        safeRemove(aimView)
+        aimView = null
+        if (!on) return
+        val v = AimView(svc, svc, svc.aim)
+        val flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        val p = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            flags,
+            PixelFormat.TRANSLUCENT
+        )
+        if (Build.VERSION.SDK_INT >= 28) {
+            p.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        wm.addView(v, p)
+        aimView = v
+        v.post {
+            v.requestFocus()
+            v.requestPointerCapture()
+        }
+        v.postDelayed({
+            if (aimView === v && !v.hasPointerCapture()) {
+                safeRemove(v)
+                aimView = null
+                svc.aimFailed()
+            }
+        }, 1000L)
     }
 
     // ---- layout editor ----
     fun openEditor() {
         if (isEditing) return
+        svc.stopAim()
         svc.engine.releaseAll()
         svc.macros.stopAll()
         safeRemove(markers); markers = null
@@ -219,6 +257,9 @@ class OverlayManager(private val svc: KeyMapperService) {
         add("+ Joystick") { ev.add(MType.JOYSTICK) }
         add("+ Hold") { ev.add(MType.HOLD) }
         add("+ Rapid") { ev.add(MType.RAPID) }
+        add("+ Aim area") { ev.add(MType.AIM) }
+        add("+ L-click") { ev.add(MType.MOUSE_L) }
+        add("+ R-click") { ev.add(MType.MOUSE_R) }
         add("Set key", cAccent, Color.WHITE) { ev.startAssign() }
         add("<1") { ev.nudge(-1f, 0f) }
         add(">1") { ev.nudge(1f, 0f) }
@@ -249,6 +290,7 @@ class OverlayManager(private val svc: KeyMapperService) {
     // ---- macro recorder ----
     fun openRecorder() {
         if (isEditing) return
+        svc.stopAim()
         svc.engine.releaseAll()
         svc.macros.stopAll()
         safeRemove(markers); markers = null
