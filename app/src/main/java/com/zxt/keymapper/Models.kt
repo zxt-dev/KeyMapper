@@ -146,6 +146,12 @@ class Profile(
     val mappings: MutableList<Mapping> = mutableListOf(),
     val macros: MutableList<Macro> = mutableListOf()
 ) {
+    var packageName: String? = null
+    var joyX = 1f
+    var joyY = 1f
+    var tapHold = 60L
+    var macroSpeed = 1f
+
     fun nextId(): Int = (mappings.maxOfOrNull { it.id } ?: 0) + 1
     fun nextMacroId(): Int = (macros.maxOfOrNull { it.id } ?: 0) + 1
 
@@ -158,12 +164,22 @@ class Profile(
         o.put("name", name)
         o.put("mappings", arr)
         o.put("macros", marr)
+        if (packageName != null) o.put("package", packageName)
+        o.put("joyX", joyX.toDouble())
+        o.put("joyY", joyY.toDouble())
+        o.put("tapHold", tapHold)
+        o.put("macroSpeed", macroSpeed.toDouble())
         return o
     }
 
     companion object {
         fun fromJson(o: JSONObject): Profile {
             val p = Profile(o.getString("name"))
+            p.packageName = if (o.has("package")) o.getString("package") else null
+            p.joyX = o.optDouble("joyX", 1.0).toFloat()
+            p.joyY = o.optDouble("joyY", 1.0).toFloat()
+            p.tapHold = o.optLong("tapHold", 60L)
+            p.macroSpeed = o.optDouble("macroSpeed", 1.0).toFloat()
             val a = o.optJSONArray("mappings")
             if (a != null) {
                 for (i in 0 until a.length()) p.mappings.add(Mapping.fromJson(a.getJSONObject(i)))

@@ -48,4 +48,11 @@ object Store {
     fun setShowMarkers(c: Context, v: Boolean) {
         prefs(c).edit().putBoolean("markers", v).apply()
     }
+
+    fun pauseKey(c: Context): Int =
+        prefs(c).getInt("pauseKey", android.view.KeyEvent.KEYCODE_GRAVE)
+
+    fun setPauseKey(c: Context, k: Int) {
+        prefs(c).edit().putInt("pauseKey", k).apply()
+    }
 }

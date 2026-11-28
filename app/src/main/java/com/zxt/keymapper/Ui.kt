@@ -79,6 +79,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import android.content.pm.PackageManager
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 import org.json.JSONObject
 
 // ---------------------------------------------------------------- state holder
@@ -110,6 +120,41 @@ class AppVM(val ctx: Context) {
         }
         (ctx as Activity).moveTaskToBack(true)
         Handler(Looper.getMainLooper()).postDelayed({ block() }, delayMs)
+    }
+
+    fun connectGame(label: String, pkg: String) {
+        val all = Store.profiles(ctx)
+        val existing = all.firstOrNull { it.packageName == pkg }
+        if (existing != null) {
+            toast(label + " is already connected")
+            setActive(existing.name)
+            return
+        }
+        var name = label
+        var n = 2
+        while (all.any { it.name == name }) { name = label + " " + n; n++ }
+        val p = Profile(name)
+        p.packageName = pkg
+        all.add(p)
+        Store.saveProfiles(ctx, all)
+        setActive(name)
+    }
+
+    fun launch(g: Profile, openEditor: Boolean) {
+        val pkg = g.packageName ?: return
+        val intent = ctx.packageManager.getLaunchIntentForPackage(pkg)
+        if (intent == null) {
+            toast("App is not installed")
+            return
+        }
+        Store.setActive(ctx, g.name)
+        val svc = KeyMapperService.instance
+        if (svc == null) toast("Service is off, mappings will not work yet") else svc.reload()
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(intent)
+        if (openEditor) {
+            Handler(Looper.getMainLooper()).postDelayed({ KeyMapperService.instance?.overlay?.openEditor() }, 3500L)
+        }
     }
 
     fun newProfile(n: String) {
@@ -388,9 +433,10 @@ fun App(vm: AppVM) {
         bottomBar = {
             NavigationBar(containerColor = Surface1) {
                 val items = listOf(
-                    Pair("Home", Icons.Filled.Home),
+                    Pair("Games", Icons.Filled.Home),
                     Pair("Buttons", Icons.Filled.Create),
-                    Pair("Macros", Icons.Filled.PlayArrow)
+                    Pair("Macros", Icons.Filled.PlayArrow),
+                    Pair("Settings", Icons.Filled.Settings)
                 )
                 items.forEachIndexed { i, item ->
                     NavigationBarItem(
@@ -412,9 +458,10 @@ fun App(vm: AppVM) {
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when (tab) {
-                0 -> HomeScreen(vm)
+                0 -> GamesScreen(vm)
                 1 -> ButtonsScreen(vm)
-                else -> MacrosScreen(vm)
+                2 -> MacrosScreen(vm)
+                else -> HomeScreen(vm)
             }
         }
     }
@@ -429,12 +476,13 @@ fun HomeScreen(vm: AppVM) {
     val size = remember { Screen.size(ctx) }
     val active = remember(vm.version) { Store.active(ctx) }
     var markers by remember(vm.version) { mutableStateOf(Store.showMarkers(ctx)) }
+    var pauseKey by remember(vm.version) { mutableIntStateOf(Store.pauseKey(ctx)) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Header("KeyMapper", "Keyboard and gamepad controls for Android")
+        Header("Settings", "Service, hotkeys and display")
 
         Card2 {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -479,6 +527,16 @@ fun HomeScreen(vm: AppVM) {
         }
 
         Card2 {
+            Text("Hotkeys", color = TextHi, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(10.dp))
+            KeyPick("Pause / resume mappings", pauseKey) {
+                pauseKey = it
+                Store.setPauseKey(ctx, it)
+                KeyMapperService.instance?.reload()
+            }
+        }
+
+        Card2 {
             Text("Overview", color = TextHi, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth()) {
@@ -493,12 +551,12 @@ fun HomeScreen(vm: AppVM) {
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth()) {
                 Text("Screen", color = TextLo, modifier = Modifier.weight(1f))
-                Text(size.first.toString() + " x " + size.second + " px", color = TextHi)
+                Text(size.first.toString() + " x " + size.second + " px  " + ctx.resources.displayMetrics.densityDpi + " dpi", color = TextHi)
             }
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth()) {
                 Text("Pause / resume", color = TextLo, modifier = Modifier.weight(1f))
-                Text("` (backtick key)", color = TextHi)
+                Text(Keys.name(pauseKey), color = TextHi)
             }
         }
 
@@ -572,6 +630,27 @@ fun ButtonsScreen(vm: AppVM) {
                     MenuItem("Paste from JSON") { moreOpen = false; vm.pasteProfile() }
                     MenuItem("Delete profile", Danger) { moreOpen = false; confirmDelete = true }
                 }
+            }
+        }
+
+        Card2 {
+            Text("Sensitivity and timing", color = TextHi, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            SliderRow("Joystick X sensitivity", active.joyX, 0.5f, 2f, { "%.1fx".format(it) }) {
+                active.joyX = Math.round(it * 10f) / 10f
+                vm.save(active)
+            }
+            SliderRow("Joystick Y sensitivity", active.joyY, 0.5f, 2f, { "%.1fx".format(it) }) {
+                active.joyY = Math.round(it * 10f) / 10f
+                vm.save(active)
+            }
+            SliderRow("Tap hold time", active.tapHold.toFloat(), 30f, 200f, { it.toInt().toString() + " ms" }) {
+                active.tapHold = (Math.round(it / 10f) * 10).toLong()
+                vm.save(active)
+            }
+            SliderRow("Macro speed", active.macroSpeed, 0.5f, 3f, { "%.1fx".format(it) }) {
+                active.macroSpeed = Math.round(it * 10f) / 10f
+                vm.save(active)
             }
         }
 
@@ -874,5 +953,163 @@ fun StepDialog(step: Step, onSave: (Step) -> Unit, onClose: () -> Unit) {
             StepType.SWIPE -> "Duration (ms)"
         }
         Field(msLabel, ms, Modifier.fillMaxWidth(), true) { ms = it }
+    }
+}
+
+
+// ---------------------------------------------------------------- games
+
+class AppEntry(val label: String, val pkg: String)
+
+fun loadApps(ctx: Context): List<AppEntry> {
+    val pm = ctx.packageManager
+    val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    @Suppress("DEPRECATION")
+    val list = pm.queryIntentActivities(i, 0)
+    return list
+        .map { AppEntry(it.loadLabel(pm).toString(), it.activityInfo.packageName) }
+        .filter { it.pkg != ctx.packageName }
+        .distinctBy { it.pkg }
+        .sortedBy { it.label.lowercase() }
+}
+
+@Composable
+fun AppIcon(ctx: Context, pkg: String, sizeDp: Int) {
+    val px = (sizeDp * ctx.resources.displayMetrics.density).toInt()
+    val bmp = remember(pkg) {
+        try {
+            ctx.packageManager.getApplicationIcon(pkg).toBitmap(px, px).asImageBitmap()
+        } catch (e: Exception) {
+            null
+        }
+    }
+    val shape = RoundedCornerShape((sizeDp / 4).dp)
+    if (bmp != null) {
+        Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(sizeDp.dp).clip(shape))
+    } else {
+        Box(Modifier.size(sizeDp.dp).clip(shape).background(Surface2))
+    }
+}
+
+@Composable
+fun AppPicker(vm: AppVM, onPick: (AppEntry) -> Unit, onClose: () -> Unit) {
+    val apps = remember { loadApps(vm.ctx) }
+    var q by remember { mutableStateOf("") }
+    val shown = remember(q) { apps.filter { it.label.contains(q, ignoreCase = true) } }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.padding(16.dp).fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = Surface1) {
+            Column(Modifier.padding(20.dp)) {
+                Text("Choose a game", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextHi)
+                Spacer(Modifier.height(12.dp))
+                Field("Search", q, Modifier.fillMaxWidth()) { q = it }
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(Modifier.height(400.dp)) {
+                    items(shown) { a ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(a) }.padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AppIcon(vm.ctx, a.pkg, 40)
+                            Spacer(Modifier.width(12.dp))
+                            Text(a.label, color = TextHi, fontSize = 15.sp)
+                        }
+                    }
+                }
+                TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) {
+                    Text("Cancel", color = TextLo)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun GameCard(vm: AppVM, g: Profile, modifier: Modifier, onUnlink: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(20.dp)).background(Surface1).padding(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        AppIcon(vm.ctx, g.packageName ?: "", 64)
+        Spacer(Modifier.height(8.dp))
+        Text(g.name, color = TextHi, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(g.mappings.size.toString() + " buttons, " + g.macros.size + " macros", color = TextLo, fontSize = 12.sp)
+        Spacer(Modifier.height(10.dp))
+        Chip("Play", true, Modifier.fillMaxWidth()) { vm.launch(g, false) }
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chip("Layout", false, Modifier.weight(1f)) { vm.launch(g, true) }
+            Chip("Unlink", false, Modifier.weight(1f)) { onUnlink() }
+        }
+    }
+}
+
+@Composable
+fun GamesScreen(vm: AppVM) {
+    val ctx = vm.ctx
+    val games = remember(vm.version) { Store.profiles(ctx).filter { it.packageName != null } }
+    var picking by remember { mutableStateOf(false) }
+    var unlinking by remember { mutableStateOf<Profile?>(null) }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Header("Games", "Connect a game, then launch it with its key layout")
+        PrimaryButton("Add game", Icons.Filled.Add) { picking = true }
+
+        if (games.isEmpty()) {
+            Card2 {
+                Text("No games connected", color = TextHi, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Tap Add game and pick an installed app. It gets its own layout and macros. " +
+                        "Tap Play to open it with that layout, or Layout to open it and edit the buttons.",
+                    color = TextLo, fontSize = 13.sp
+                )
+            }
+        }
+
+        games.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { g -> GameCard(vm, g, Modifier.weight(1f)) { unlinking = g } }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+
+    if (picking) {
+        AppPicker(vm, onPick = { vm.connectGame(it.label, it.pkg); picking = false }, onClose = { picking = false })
+    }
+    unlinking?.let { g ->
+        AlertDialog(
+            onDismissRequest = { unlinking = null },
+            containerColor = Surface1,
+            title = { Text("Unlink " + g.name + "?", color = TextHi) },
+            text = { Text("The layout is kept as a normal profile. It just won't launch the game or switch automatically.", color = TextLo) },
+            confirmButton = {
+                TextButton(onClick = { g.packageName = null; vm.save(g); unlinking = null }) { Text("Unlink", color = Danger) }
+            },
+            dismissButton = {
+                TextButton(onClick = { unlinking = null }) { Text("Cancel", color = TextLo) }
+            }
+        )
+    }
+}
+
+@Composable
+fun SliderRow(label: String, value: Float, min: Float, max: Float, fmt: (Float) -> String, onDone: (Float) -> Unit) {
+    var v by remember(value) { mutableFloatStateOf(value) }
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth()) {
+            Text(label, color = TextLo, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text(fmt(v), color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Slider(
+            value = v,
+            onValueChange = { v = it },
+            onValueChangeFinished = { onDone(v) },
+            valueRange = min..max,
+            colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Outline)
+        )
     }
 }

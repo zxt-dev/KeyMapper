@@ -4,7 +4,11 @@ import android.os.Handler
 import android.os.SystemClock
 
 /** Plays macros step by step using the shared TouchEngine. */
-class MacroRunner(private val engine: TouchEngine, private val handler: Handler) {
+class MacroRunner(
+    private val engine: TouchEngine,
+    private val handler: Handler,
+    private val speed: () -> Float
+) {
 
     private class Run(val macro: Macro, val loop: Boolean) {
         var idx = 0
@@ -14,6 +18,8 @@ class MacroRunner(private val engine: TouchEngine, private val handler: Handler)
     private val runs = HashMap<Int, Run>()
 
     private fun pid(m: Macro): Int = 100000 + m.id
+
+    private fun sc(ms: Long): Long = (ms / speed().coerceIn(0.25f, 5f)).toLong().coerceAtLeast(1L)
 
     fun isRunning(id: Int): Boolean = runs.containsKey(id)
 
@@ -56,14 +62,14 @@ class MacroRunner(private val engine: TouchEngine, private val handler: Handler)
         r.idx++
         val p = pid(m)
         when (s.type) {
-            StepType.WAIT -> later(r, s.ms) { step(r) }
+            StepType.WAIT -> later(r, sc(s.ms)) { step(r) }
             StepType.TAP -> {
                 val hold = s.ms.coerceAtLeast(40L)
                 engine.tap(p, s.x, s.y, hold)
                 later(r, hold + 30L) { step(r) }
             }
             StepType.SWIPE -> {
-                val dur = s.ms.coerceAtLeast(80L)
+                val dur = sc(s.ms).coerceAtLeast(80L)
                 engine.down(p, s.x, s.y)
                 val t0 = SystemClock.uptimeMillis() + 60L
                 fun tick() {

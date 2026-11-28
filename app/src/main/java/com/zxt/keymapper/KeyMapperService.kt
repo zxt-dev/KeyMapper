@@ -26,14 +26,17 @@ class KeyMapperService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private val joyKeys = HashMap<Int, MutableSet<Int>>()
     private val rapid = HashMap<Int, Runnable>()
+    private var pauseKey = KeyEvent.KEYCODE_GRAVE
+    private var fgPkg = ""
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
         engine = TouchEngine(this)
-        macros = MacroRunner(engine, handler)
+        macros = MacroRunner(engine, handler) { profile.macroSpeed }
         overlay = OverlayManager(this)
         profile = Store.active(this)
+        pauseKey = Store.pauseKey(this)
         overlay.showFab()
         overlay.refreshMarkers()
     }
@@ -41,6 +44,7 @@ class KeyMapperService : AccessibilityService() {
     fun reload() {
         releaseAllState()
         profile = Store.active(this)
+        pauseKey = Store.pauseKey(this)
         overlay.refreshMarkers()
     }
 
@@ -69,7 +73,7 @@ class KeyMapperService : AccessibilityService() {
         val down = event.action == KeyEvent.ACTION_DOWN
 
         // ` (backtick) pauses / resumes all mappings
-        if (kc == KeyEvent.KEYCODE_GRAVE) {
+        if (pauseKey != 0 && kc == pauseKey) {
             if (down && event.repeatCount == 0) toggleActive()
             return true
         }
@@ -114,7 +118,7 @@ class KeyMapperService : AccessibilityService() {
         if (down) {
             if (repeat > 0) return
             when (m.type) {
-                MType.TAP -> engine.tap(m.id, m.x, m.y)
+                MType.TAP -> engine.tap(m.id, m.x, m.y, profile.tapHold)
                 MType.HOLD -> engine.down(m.id, m.x, m.y)
                 MType.RAPID -> startRapid(m)
                 else -> {}
@@ -181,7 +185,7 @@ class KeyMapperService : AccessibilityService() {
             dx *= 0.7071f
             dy *= 0.7071f
         }
-        return Pair(m.x + dx * m.size, m.y + dy * m.size)
+        return Pair(m.x + dx * m.size * profile.joyX, m.y + dy * m.size * profile.joyY)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -189,7 +193,18 @@ class KeyMapperService : AccessibilityService() {
         if (::overlay.isInitialized) overlay.refreshMarkers()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    // When a connected game comes to the front, switch to its profile automatically.
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString() ?: return
+        if (pkg == packageName || pkg == "com.android.systemui" || pkg == fgPkg) return
+        fgPkg = pkg
+        val match = Store.profiles(this).firstOrNull { it.packageName == pkg } ?: return
+        if (match.name != profile.name) {
+            Store.setActive(this, match.name)
+            reload()
+        }
+    }
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
