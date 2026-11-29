@@ -69,4 +69,10 @@ object Store {
     fun setHideKey(c: Context, k: Int) {
         prefs(c).edit().putInt("hideKey", k).apply()
     }
+
+    fun master(c: Context): Boolean = prefs(c).getBoolean("master", true)
+
+    fun setMaster(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean("master", on).apply()
+    }
 }

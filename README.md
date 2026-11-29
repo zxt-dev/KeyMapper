@@ -15,6 +15,8 @@ Latest APK: https://github.com/zxt-dev/KeyMapper/releases/latest/download/KeyMap
 - Multi-touch, profiles with JSON copy/paste, key markers, floating KM button, configurable pause and aim hotkeys
 - Hide the overlay instantly: long-press the floating KM button or press the hide key (default F2). Mappings keep working
 - Settings shortcut on every game card and a built-in How it works guide
+- Shut off button in the editor bar and a master switch in Settings: turns every feature off instantly, saved layouts are kept
+- Joystick works like a dynamic stick: key press puts a finger on the middle and drags it, quick re-presses lift the old finger first
 
 ## Warning
 KeyMapper injects touches through Accessibility. Games with anti-cheat can detect this and ban accounts.

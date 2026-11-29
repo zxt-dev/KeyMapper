@@ -41,6 +41,8 @@ class KeyMapperService : AccessibilityService() {
     private var pauseKey = KeyEvent.KEYCODE_GRAVE
     private var aimKey = KeyEvent.KEYCODE_SHIFT_LEFT
     private var hideKey = KeyEvent.KEYCODE_F2
+    var master = true
+        private set
     private var aimOn = false
     private var fgPkg = ""
 
@@ -61,8 +63,11 @@ class KeyMapperService : AccessibilityService() {
         pauseKey = Store.pauseKey(this)
         aimKey = Store.aimKey(this)
         hideKey = Store.hideKey(this)
-        overlay.showFab()
-        overlay.refreshMarkers()
+        master = Store.master(this)
+        if (master) {
+            overlay.showFab()
+            overlay.refreshMarkers()
+        }
     }
 
     fun reload() {
@@ -71,7 +76,8 @@ class KeyMapperService : AccessibilityService() {
         pauseKey = Store.pauseKey(this)
         aimKey = Store.aimKey(this)
         hideKey = Store.hideKey(this)
-        overlay.refreshMarkers()
+        master = Store.master(this)
+        if (master) overlay.refreshMarkers()
     }
 
     fun testMacro(m: Macro) {
@@ -85,6 +91,20 @@ class KeyMapperService : AccessibilityService() {
         joyKeys.clear()
         rapid.values.forEach { handler.removeCallbacks(it) }
         rapid.clear()
+    }
+
+    /** Master switch: off = everything stops and the overlay disappears, saved layouts are kept. */
+    fun setMaster(on: Boolean) {
+        master = on
+        Store.setMaster(this, on)
+        if (on) {
+            overlay.setHidden(false)
+            Toast.makeText(this, "KeyMapper is ON", Toast.LENGTH_SHORT).show()
+        } else {
+            releaseAllState()
+            overlay.removeAll()
+            Toast.makeText(this, "KeyMapper shut off. Open the app to turn it back on.", Toast.LENGTH_LONG).show()
+        }
     }
 
     fun toggleHidden() {
@@ -108,6 +128,10 @@ class KeyMapperService : AccessibilityService() {
     }
 
     fun toggleAim() {
+        if (!master && !aimOn) {
+            Toast.makeText(this, "KeyMapper is shut off. Turn it on in Settings.", Toast.LENGTH_LONG).show()
+            return
+        }
         if (aimOn) {
             stopAim()
             Toast.makeText(this, "Aim mode OFF", Toast.LENGTH_SHORT).show()
@@ -136,6 +160,7 @@ class KeyMapperService : AccessibilityService() {
             keysSeen++
             lastKeyName = Keys.name(event.keyCode)
         }
+        if (!master) return false
         if (overlay.isEditing) return overlay.onKey(event)
         if (uiOpen) return false
         val kc = event.keyCode

@@ -35,10 +35,18 @@ class TouchEngine(private val svc: AccessibilityService) {
 
     fun isDown(id: Int): Boolean = pts[id]?.releasing == false
 
+    private var tomb = 900000000
+
     fun down(id: Int, x: Float, y: Float) {
         val p = pts[id]
-        if (p != null) {
-            p.x = x; p.y = y; p.releasing = false
+        if (p != null && p.releasing) {
+            // let the old finger finish lifting, then start a fresh one at the new spot
+            pts.remove(id)
+            pts[tomb++] = p
+            pts[id] = P(x, y)
+        } else if (p != null) {
+            p.x = x
+            p.y = y
         } else {
             pts[id] = P(x, y)
         }
@@ -95,7 +103,7 @@ class TouchEngine(private val svc: AccessibilityService) {
                     sg.p.lastX = sg.tx
                     sg.p.lastY = sg.ty
                     if (sg.ended) {
-                        if (sg.p.releasing) pts.remove(sg.id) else sg.p.stroke = null
+                        if (sg.p.releasing) pts.entries.removeAll { it.value === sg.p } else sg.p.stroke = null
                     } else {
                         sg.p.stroke = sg.s
                     }

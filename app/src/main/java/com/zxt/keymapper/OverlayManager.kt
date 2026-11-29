@@ -297,6 +297,10 @@ class OverlayManager(private val svc: KeyMapperService) {
     // ---- layout editor ----
     fun openEditor() {
         if (isEditing) return
+        if (!svc.master) {
+            Toast.makeText(svc, "KeyMapper is shut off. Turn it on in Settings.", Toast.LENGTH_LONG).show()
+            return
+        }
         svc.stopAim()
         svc.engine.releaseAll()
         svc.macros.stopAll()
@@ -342,6 +346,7 @@ class OverlayManager(private val svc: KeyMapperService) {
             closeOverlay()
         }
         add("Cancel") { closeOverlay() }
+        add("Shut off", cDanger, Color.WHITE) { svc.setMaster(false) }
 
         val r = assemble(ctx, ev, hint, bar)
         val lp = fullParams(true)
@@ -356,6 +361,10 @@ class OverlayManager(private val svc: KeyMapperService) {
     // ---- macro recorder ----
     fun openRecorder() {
         if (isEditing) return
+        if (!svc.master) {
+            Toast.makeText(svc, "KeyMapper is shut off. Turn it on in Settings.", Toast.LENGTH_LONG).show()
+            return
+        }
         svc.stopAim()
         svc.engine.releaseAll()
         svc.macros.stopAll()
