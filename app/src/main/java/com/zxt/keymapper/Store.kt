@@ -75,4 +75,10 @@ object Store {
     fun setMaster(c: Context, on: Boolean) {
         prefs(c).edit().putBoolean("master", on).apply()
     }
+
+    fun aimButton(c: Context): Boolean = prefs(c).getBoolean("aimButton", false)
+
+    fun setAimButton(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean("aimButton", on).apply()
+    }
 }

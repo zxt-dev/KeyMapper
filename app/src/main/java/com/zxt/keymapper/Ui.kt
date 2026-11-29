@@ -485,6 +485,7 @@ fun HomeScreen(vm: AppVM) {
     var markers by remember(vm.version) { mutableStateOf(Store.showMarkers(ctx)) }
     var pauseKey by remember(vm.version) { mutableIntStateOf(Store.pauseKey(ctx)) }
     var master by remember(vm.version) { mutableStateOf(Store.master(ctx)) }
+    var aimBtn by remember(vm.version) { mutableStateOf(Store.aimButton(ctx)) }
     var aimKey by remember(vm.version) { mutableIntStateOf(Store.aimKey(ctx)) }
     var hideKey by remember(vm.version) { mutableIntStateOf(Store.hideKey(ctx)) }
     var tick by remember { mutableIntStateOf(0) }
@@ -563,6 +564,24 @@ fun HomeScreen(vm: AppVM) {
                         markers = it
                         Store.setShowMarkers(ctx, it)
                         KeyMapperService.instance?.reload()
+                    },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = Color.White)
+                )
+            }
+        }
+
+        Card2 {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Floating AIM button", color = TextHi, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Optional backup for the Shift key. Tap it to start or stop mouse aim.", color = TextLo, fontSize = 13.sp)
+                }
+                Switch(
+                    checked = aimBtn,
+                    onCheckedChange = {
+                        aimBtn = it
+                        Store.setAimButton(ctx, it)
+                        KeyMapperService.instance?.overlay?.refreshAimButton()
                     },
                     colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = Color.White)
                 )
@@ -1270,7 +1289,7 @@ fun GuideDialog(onClose: () -> Unit) {
         GuideStep("1", "Turn on the service", "Settings tab, Open Accessibility settings, then switch KeyMapper on.")
         GuideStep("2", "Add a game", "Games tab, Add game, pick it from your apps. Each game keeps its own layout and sensitivity.")
         GuideStep("3", "Place buttons", "Tap Layout on the game card. Tap + Tap, drag the circle onto a game button, tap Set key and press a keyboard key. Tap Save when done.")
-        GuideStep("4", "Movement and aiming", "+ Joystick asks for 4 keys (up, down, left, right). Put its circle inside the game's move area: pressing W puts a finger on the middle and drags it up, like a dynamic stick. For the mouse add + Aim area, + L-click and + R-click, then press Shift in the game or tap the AIM button.")
+        GuideStep("4", "Movement and aiming", "+ Joystick asks for 4 keys (up, down, left, right). Put its circle inside the game's move area: pressing W puts a finger on the middle and drags it up, like a dynamic stick. For the mouse add + Aim area, + L-click and + R-click, then press Shift in the game to turn mouse aim on or off. The Aim area is where the camera finger drags.")
         GuideStep("5", "Sensitivity", "Tap Settings on the game card. Joystick, mouse and macro sliders there only change that game.")
         GuideStep("6", "Hide the overlay", "Long-press the floating KM button or press F2 to hide everything instantly. Press F2 again to bring it back. Your keys keep working.")
     }

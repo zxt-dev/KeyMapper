@@ -208,9 +208,18 @@ class OverlayManager(private val svc: KeyMapperService) {
         aimFab = null
     }
 
-    // second floating button: tap to start / stop mouse aim mode (no keyboard needed)
+    fun refreshAimButton() {
+        safeRemove(aimFab)
+        aimFab = null
+        val f = fab ?: return
+        if (hidden || isEditing) return
+        val y = (f.layoutParams as? WindowManager.LayoutParams)?.y ?: (120 * d).toInt()
+        showAimFab(y + (54 * d).toInt())
+    }
+
+    // optional second floating button: tap to start / stop mouse aim mode (backup for the Shift key)
     private fun showAimFab(y: Int) {
-        if (aimFab != null) return
+        if (aimFab != null || !Store.aimButton(svc)) return
         val ctx = ContextThemeWrapper(svc, android.R.style.Theme_DeviceDefault)
         val v = TextView(ctx)
         v.text = "AIM"
