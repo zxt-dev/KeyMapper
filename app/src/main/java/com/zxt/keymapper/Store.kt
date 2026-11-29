@@ -57,7 +57,7 @@ object Store {
     }
 
     fun aimKey(c: Context): Int =
-        prefs(c).getInt("aimKey", android.view.KeyEvent.KEYCODE_F1)
+        prefs(c).getInt("aimKey", android.view.KeyEvent.KEYCODE_SHIFT_LEFT)
 
     fun setAimKey(c: Context, k: Int) {
         prefs(c).edit().putInt("aimKey", k).apply()

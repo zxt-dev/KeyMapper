@@ -495,6 +495,7 @@ fun HomeScreen(vm: AppVM) {
     }
     val keysSeen = remember(tick) { KeyMapperService.keysSeen }
     val lastKey = remember(tick) { KeyMapperService.lastKeyName }
+    val aimStatus = remember(tick) { KeyMapperService.aimStatus }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -561,6 +562,9 @@ fun HomeScreen(vm: AppVM) {
                 Text("Last key", color = TextLo, modifier = Modifier.weight(1f))
                 Text(if (lastKey.isEmpty()) "none yet" else lastKey, color = TextHi)
             }
+            Spacer(Modifier.height(6.dp))
+            Text("Aim status", color = TextLo, fontSize = 12.sp)
+            Text(aimStatus, color = TextHi, fontSize = 13.sp)
             Spacer(Modifier.height(12.dp))
             PrimaryButton("Start / stop aim mode now", null, Surface2) {
                 val svc = KeyMapperService.instance

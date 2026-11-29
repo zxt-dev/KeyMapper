@@ -24,6 +24,9 @@ class KeyMapperService : AccessibilityService() {
 
         @Volatile
         var lastKeyName = ""
+
+        @Volatile
+        var aimStatus = "Aim mode not started yet"
     }
 
     lateinit var engine: TouchEngine
@@ -36,7 +39,7 @@ class KeyMapperService : AccessibilityService() {
     private val joyKeys = HashMap<Int, MutableSet<Int>>()
     private val rapid = HashMap<Int, Runnable>()
     private var pauseKey = KeyEvent.KEYCODE_GRAVE
-    private var aimKey = KeyEvent.KEYCODE_F1
+    private var aimKey = KeyEvent.KEYCODE_SHIFT_LEFT
     private var hideKey = KeyEvent.KEYCODE_F2
     private var aimOn = false
     private var fgPkg = ""
@@ -99,6 +102,7 @@ class KeyMapperService : AccessibilityService() {
 
     fun aimFailed() {
         aimOn = false
+        aimStatus = "FAILED: Android refused to give KeyMapper the mouse (no window focus)"
         aim.stop()
         Toast.makeText(this, "Could not capture the mouse on this phone", Toast.LENGTH_LONG).show()
     }
@@ -110,10 +114,12 @@ class KeyMapperService : AccessibilityService() {
             return
         }
         if (!profile.aimFree && profile.mappings.none { it.type == MType.AIM }) {
+            aimStatus = "Not started: this profile has no Aim area (or switch to Free aim)"
             Toast.makeText(this, "Add an Aim area in the editor first", Toast.LENGTH_LONG).show()
             return
         }
         aimOn = true
+        aimStatus = "Started, waiting for Android to give KeyMapper the mouse"
         aim.start()
         overlay.setAim(true)
         Toast.makeText(this, if (profile.aimFree) "Free aim ON" else "Aim lock ON", Toast.LENGTH_SHORT).show()
@@ -140,7 +146,7 @@ class KeyMapperService : AccessibilityService() {
             if (down && event.repeatCount == 0) toggleActive()
             return true
         }
-        if (aimKey != 0 && kc == aimKey) {
+        if (aimKey != 0 && (kc == aimKey || (aimKey == KeyEvent.KEYCODE_SHIFT_LEFT && kc == KeyEvent.KEYCODE_SHIFT_RIGHT))) {
             if (down && event.repeatCount == 0) toggleAim()
             return true
         }

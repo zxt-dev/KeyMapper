@@ -288,6 +288,8 @@ class OverlayManager(private val svc: KeyMapperService) {
                 safeRemove(v)
                 aimView = null
                 svc.aimFailed()
+            } else if (aimView === v) {
+                KeyMapperService.aimStatus = "Mouse capture OK. Move the mouse."
             }
         }, 1000L)
     }
