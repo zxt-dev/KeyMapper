@@ -5,7 +5,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.Manifest
 import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -489,6 +493,8 @@ fun HomeScreen(vm: AppVM) {
     var aimBtn by remember(vm.version) { mutableStateOf(Store.aimButton(ctx)) }
     var keyLayerOn by remember(vm.version) { mutableStateOf(Store.keyLayer(ctx)) }
     var scopeOn by remember(vm.version) { mutableStateOf(Store.scopeGame(ctx)) }
+    var keepOn by remember(vm.version) { mutableStateOf(Store.keepAlive(ctx)) }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     var aimKey by remember(vm.version) { mutableIntStateOf(Store.aimKey(ctx)) }
     var hideKey by remember(vm.version) { mutableIntStateOf(Store.hideKey(ctx)) }
     var tick by remember { mutableIntStateOf(0) }
@@ -679,6 +685,27 @@ fun HomeScreen(vm: AppVM) {
                         Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
                 }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Status notification", color = TextHi, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Keeps KeyMapper awake and adds Shut off and Hide buttons to the notification.", color = TextLo, fontSize = 12.sp)
+                }
+                Switch(
+                    checked = keepOn,
+                    onCheckedChange = { on ->
+                        keepOn = on
+                        Store.setKeepAlive(ctx, on)
+                        if (on) {
+                            if (Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            startKeepAlive(ctx)
+                        } else {
+                            stopKeepAlive(ctx)
+                        }
+                    },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = Color.White)
+                )
             }
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

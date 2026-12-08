@@ -71,6 +71,7 @@ class KeyMapperService : AccessibilityService() {
         hideKey = Store.hideKey(this)
         master = Store.master(this)
         scopeGame = Store.scopeGame(this)
+        if (Store.keepAlive(this)) startKeepAlive(this)
         if (master) {
             overlay.showFab()
             overlay.refreshMarkers()

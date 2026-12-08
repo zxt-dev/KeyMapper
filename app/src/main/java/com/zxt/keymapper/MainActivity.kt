@@ -22,6 +22,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         KeyMapperService.uiOpen = true
         KeyMapperService.instance?.overlay?.suspendKeyLayer(true)
+        if (Store.keepAlive(this)) startKeepAlive(this)
         vm.bump()
     }
 

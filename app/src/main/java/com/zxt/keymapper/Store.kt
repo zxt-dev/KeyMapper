@@ -93,4 +93,10 @@ object Store {
     fun setScopeGame(c: Context, on: Boolean) {
         prefs(c).edit().putBoolean("scopeGame", on).apply()
     }
+
+    fun keepAlive(c: Context): Boolean = prefs(c).getBoolean("keepAlive", false)
+
+    fun setKeepAlive(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean("keepAlive", on).apply()
+    }
 }
