@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.KeyEvent
@@ -31,6 +32,8 @@ class OverlayManager(private val svc: KeyMapperService) {
     private var markers: MarkerView? = null
     private var fab: TextView? = null
     private var aimFab: TextView? = null
+    private var keyLayer: View? = null
+    private var keyLayerSuspended = false
     private var aimView: AimView? = null
     private val uiHandler = Handler(Looper.getMainLooper())
 
@@ -249,6 +252,7 @@ class OverlayManager(private val svc: KeyMapperService) {
     fun removeAll() {
         safeRemove(root); root = null; editor = null
         safeRemove(aimView); aimView = null
+        safeRemove(keyLayer); keyLayer = null
         safeRemove(markers); markers = null
         hideFab()
     }
@@ -267,10 +271,42 @@ class OverlayManager(private val svc: KeyMapperService) {
     }
 
     // ---- mouse aim capture ----
+    fun suspendKeyLayer(s: Boolean) {
+        keyLayerSuspended = s
+        refreshKeyLayer()
+    }
+
+    /** Optional tiny focusable window that lets hardware keys reach KeyMapper directly. */
+    fun refreshKeyLayer() {
+        safeRemove(keyLayer)
+        keyLayer = null
+        if (!svc.master || keyLayerSuspended || !Store.keyLayer(svc)) return
+        val v = KeyLayerView(svc, svc)
+        val type = if (Settings.canDrawOverlays(svc)) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        else WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        val p = WindowManager.LayoutParams(
+            1, 1, type,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        )
+        p.gravity = Gravity.TOP or Gravity.START
+        wm.addView(v, p)
+        keyLayer = v
+        v.post { v.requestFocus() }
+    }
+
     fun setAim(on: Boolean) {
         safeRemove(aimView)
         aimView = null
-        if (!on) return
+        if (!on) {
+            keyLayer?.post { keyLayer?.requestFocus() }
+            return
+        }
+        tryAim(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, Settings.canDrawOverlays(svc))
+    }
+
+    // first try an accessibility window; if Android will not give it the mouse, retry as an overlay window
+    private fun tryAim(type: Int, canRetry: Boolean) {
         val v = AimView(svc, svc, svc.aim)
         val flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
@@ -278,7 +314,7 @@ class OverlayManager(private val svc: KeyMapperService) {
         val p = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            type,
             flags,
             PixelFormat.TRANSLUCENT
         )
@@ -293,12 +329,16 @@ class OverlayManager(private val svc: KeyMapperService) {
             v.requestPointerCapture()
         }
         v.postDelayed({
-            if (aimView === v && !v.hasPointerCapture()) {
-                safeRemove(v)
-                aimView = null
-                svc.aimFailed()
-            } else if (aimView === v) {
-                KeyMapperService.aimStatus = "Mouse capture OK. Move the mouse."
+            if (aimView === v) {
+                if (v.hasPointerCapture()) {
+                    KeyMapperService.aimStatus = if (type == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+                        "Mouse capture OK (overlay window). Move the mouse."
+                    else "Mouse capture OK (accessibility window). Move the mouse."
+                } else {
+                    safeRemove(v)
+                    aimView = null
+                    if (canRetry) tryAim(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, false) else svc.aimFailed()
+                }
             }
         }, 1000L)
     }
@@ -360,6 +400,7 @@ class OverlayManager(private val svc: KeyMapperService) {
         val r = assemble(ctx, ev, hint, bar)
         val lp = fullParams(true)
         lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+        if (Settings.canDrawOverlays(svc)) lp.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         wm.addView(r, lp)
         r.post { r.requestFocus() }
         root = r
@@ -416,6 +457,7 @@ class OverlayManager(private val svc: KeyMapperService) {
         editor = null
         showFab()
         refreshMarkers()
+        refreshKeyLayer()
     }
 }
 

@@ -81,4 +81,10 @@ object Store {
     fun setAimButton(c: Context, on: Boolean) {
         prefs(c).edit().putBoolean("aimButton", on).apply()
     }
+
+    fun keyLayer(c: Context): Boolean = prefs(c).getBoolean("keyLayer", false)
+
+    fun setKeyLayer(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean("keyLayer", on).apply()
+    }
 }

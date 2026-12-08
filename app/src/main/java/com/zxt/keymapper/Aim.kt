@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.hypot
@@ -204,6 +205,11 @@ class AimView(ctx: Context, private val svc: KeyMapperService, private val aim: 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
         if (hasWindowFocus) requestPointerCapture()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (svc.windowKey(event)) return true
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onDraw(c: Canvas) {

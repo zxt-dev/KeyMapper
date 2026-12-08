@@ -23,6 +23,9 @@ class KeyMapperService : AccessibilityService() {
         var keysSeen = 0
 
         @Volatile
+        var windowKeysSeen = 0
+
+        @Volatile
         var lastKeyName = ""
 
         @Volatile
@@ -67,6 +70,7 @@ class KeyMapperService : AccessibilityService() {
         if (master) {
             overlay.showFab()
             overlay.refreshMarkers()
+            overlay.refreshKeyLayer()
         }
     }
 
@@ -78,6 +82,7 @@ class KeyMapperService : AccessibilityService() {
         hideKey = Store.hideKey(this)
         master = Store.master(this)
         if (master) overlay.refreshMarkers()
+        overlay.refreshKeyLayer()
     }
 
     fun testMacro(m: Macro) {
@@ -99,6 +104,7 @@ class KeyMapperService : AccessibilityService() {
         Store.setMaster(this, on)
         if (on) {
             overlay.setHidden(false)
+            overlay.refreshKeyLayer()
             Toast.makeText(this, "KeyMapper is ON", Toast.LENGTH_SHORT).show()
         } else {
             releaseAllState()
@@ -122,7 +128,7 @@ class KeyMapperService : AccessibilityService() {
 
     fun aimFailed() {
         aimOn = false
-        aimStatus = "FAILED: Android refused to give KeyMapper the mouse (no window focus)"
+        aimStatus = "FAILED: Android refused mouse capture. Allow Display over other apps in Settings and try again"
         aim.stop()
         Toast.makeText(this, "Could not capture the mouse on this phone", Toast.LENGTH_LONG).show()
     }
@@ -160,6 +166,19 @@ class KeyMapperService : AccessibilityService() {
             keysSeen++
             lastKeyName = Keys.name(event.keyCode)
         }
+        return handleKey(event)
+    }
+
+    /** Keys that arrive through a focused KeyMapper window instead of the accessibility filter. */
+    fun windowKey(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            windowKeysSeen++
+            lastKeyName = Keys.name(event.keyCode)
+        }
+        return handleKey(event)
+    }
+
+    private fun handleKey(event: KeyEvent): Boolean {
         if (!master) return false
         if (overlay.isEditing) return overlay.onKey(event)
         if (uiOpen) return false

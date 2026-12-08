@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -486,6 +487,7 @@ fun HomeScreen(vm: AppVM) {
     var pauseKey by remember(vm.version) { mutableIntStateOf(Store.pauseKey(ctx)) }
     var master by remember(vm.version) { mutableStateOf(Store.master(ctx)) }
     var aimBtn by remember(vm.version) { mutableStateOf(Store.aimButton(ctx)) }
+    var keyLayerOn by remember(vm.version) { mutableStateOf(Store.keyLayer(ctx)) }
     var aimKey by remember(vm.version) { mutableIntStateOf(Store.aimKey(ctx)) }
     var hideKey by remember(vm.version) { mutableIntStateOf(Store.hideKey(ctx)) }
     var tick by remember { mutableIntStateOf(0) }
@@ -498,6 +500,8 @@ fun HomeScreen(vm: AppVM) {
     val keysSeen = remember(tick) { KeyMapperService.keysSeen }
     val lastKey = remember(tick) { KeyMapperService.lastKeyName }
     val aimStatus = remember(tick) { KeyMapperService.aimStatus }
+    val winKeys = remember(tick) { KeyMapperService.windowKeysSeen }
+    val canDraw = remember(tick) { Settings.canDrawOverlays(ctx) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -592,12 +596,12 @@ fun HomeScreen(vm: AppVM) {
             Text("Keyboard and mouse test", color = TextHi, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
             Text(
-                "Press keys on your physical keyboard. If Keys received stays at 0, Android is not passing keys to KeyMapper.",
+                "Press keys on your physical keyboard. If both counters stay at 0, Android is not passing keys to KeyMapper.",
                 color = TextLo, fontSize = 12.sp
             )
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth()) {
-                Text("Keys received", color = TextLo, modifier = Modifier.weight(1f))
+                Text("Keys via accessibility", color = TextLo, modifier = Modifier.weight(1f))
                 Text(keysSeen.toString(), color = if (keysSeen > 0) Teal else Danger, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(6.dp))
@@ -612,6 +616,46 @@ fun HomeScreen(vm: AppVM) {
             PrimaryButton("Start / stop aim mode now", null, Surface2) {
                 val svc = KeyMapperService.instance
                 if (svc == null) vm.toast("Turn on the service first") else svc.toggleAim()
+            }
+        }
+
+        Card2 {
+            Text("Compatibility mode", color = TextHi, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Use this if keys or the mouse do nothing. KeyMapper then receives them through its own window. " +
+                    "Chat typing inside games may stop working while it is on.",
+                color = TextLo, fontSize = 12.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth()) {
+                Text("Display over other apps", color = TextLo, modifier = Modifier.weight(1f))
+                Text(if (canDraw) "Allowed" else "Not allowed", color = if (canDraw) Teal else Danger, fontWeight = FontWeight.Bold)
+            }
+            if (!canDraw) {
+                Spacer(Modifier.height(10.dp))
+                PrimaryButton("Allow display over other apps", null, Surface2) {
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Receive keys through a KeyMapper window", color = TextHi, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Keys via window: " + winKeys, color = TextLo, fontSize = 12.sp)
+                }
+                Switch(
+                    checked = keyLayerOn,
+                    onCheckedChange = {
+                        keyLayerOn = it
+                        Store.setKeyLayer(ctx, it)
+                        KeyMapperService.instance?.overlay?.refreshKeyLayer()
+                    },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = Color.White)
+                )
             }
         }
 

@@ -21,11 +21,13 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         KeyMapperService.uiOpen = true
+        KeyMapperService.instance?.overlay?.suspendKeyLayer(true)
         vm.bump()
     }
 
     override fun onPause() {
         super.onPause()
         KeyMapperService.uiOpen = false
+        KeyMapperService.instance?.overlay?.suspendKeyLayer(false)
     }
 }
