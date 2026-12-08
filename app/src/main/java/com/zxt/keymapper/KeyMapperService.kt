@@ -2,11 +2,13 @@ package com.zxt.keymapper
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.Context
 import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 
 class KeyMapperService : AccessibilityService() {
@@ -48,6 +50,7 @@ class KeyMapperService : AccessibilityService() {
         private set
     private var aimOn = false
     private var fgPkg = ""
+    private var scopeGame = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -67,6 +70,7 @@ class KeyMapperService : AccessibilityService() {
         aimKey = Store.aimKey(this)
         hideKey = Store.hideKey(this)
         master = Store.master(this)
+        scopeGame = Store.scopeGame(this)
         if (master) {
             overlay.showFab()
             overlay.refreshMarkers()
@@ -81,6 +85,7 @@ class KeyMapperService : AccessibilityService() {
         aimKey = Store.aimKey(this)
         hideKey = Store.hideKey(this)
         master = Store.master(this)
+        scopeGame = Store.scopeGame(this)
         if (master) overlay.refreshMarkers()
         overlay.refreshKeyLayer()
     }
@@ -182,6 +187,8 @@ class KeyMapperService : AccessibilityService() {
         if (!master) return false
         if (overlay.isEditing) return overlay.onKey(event)
         if (uiOpen) return false
+        val gamePkg = profile.packageName
+        if (scopeGame && gamePkg != null && fgPkg.isNotEmpty() && fgPkg != gamePkg) return false
         val kc = event.keyCode
         val down = event.action == KeyEvent.ACTION_DOWN
 
@@ -318,7 +325,7 @@ class KeyMapperService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
-        if (pkg == packageName || pkg == "com.android.systemui" || pkg == fgPkg) return
+        if (pkg == packageName || pkg == "com.android.systemui" || pkg == "android" || pkg == fgPkg || isIme(pkg)) return
         fgPkg = pkg
         val match = Store.profiles(this).firstOrNull { it.packageName == pkg } ?: return
         if (match.name != profile.name) {
@@ -326,6 +333,15 @@ class KeyMapperService : AccessibilityService() {
             reload()
         }
     }
+    private fun isIme(pkg: String): Boolean {
+        return try {
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.enabledInputMethodList.any { it.packageName == pkg }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {

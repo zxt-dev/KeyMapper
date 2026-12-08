@@ -488,6 +488,7 @@ fun HomeScreen(vm: AppVM) {
     var master by remember(vm.version) { mutableStateOf(Store.master(ctx)) }
     var aimBtn by remember(vm.version) { mutableStateOf(Store.aimButton(ctx)) }
     var keyLayerOn by remember(vm.version) { mutableStateOf(Store.keyLayer(ctx)) }
+    var scopeOn by remember(vm.version) { mutableStateOf(Store.scopeGame(ctx)) }
     var aimKey by remember(vm.version) { mutableIntStateOf(Store.aimKey(ctx)) }
     var hideKey by remember(vm.version) { mutableIntStateOf(Store.hideKey(ctx)) }
     var tick by remember { mutableIntStateOf(0) }
@@ -653,6 +654,44 @@ fun HomeScreen(vm: AppVM) {
                         keyLayerOn = it
                         Store.setKeyLayer(ctx, it)
                         KeyMapperService.instance?.overlay?.refreshKeyLayer()
+                    },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = Color.White)
+                )
+            }
+        }
+
+        Card2 {
+            Text("Reliability", color = TextHi, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Phones sometimes put KeyMapper to sleep, which makes the keyboard or mouse stop for a while.",
+                color = TextLo, fontSize = 12.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton("Stop Android from putting KeyMapper to sleep", null, Surface2) {
+                try {
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.packageName))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } catch (e: Exception) {
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Only react inside the connected game", color = TextHi, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Keys like Shift then work normally in other apps and in chat.", color = TextLo, fontSize = 12.sp)
+                }
+                Switch(
+                    checked = scopeOn,
+                    onCheckedChange = {
+                        scopeOn = it
+                        Store.setScopeGame(ctx, it)
+                        KeyMapperService.instance?.reload()
                     },
                     colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = Color.White)
                 )

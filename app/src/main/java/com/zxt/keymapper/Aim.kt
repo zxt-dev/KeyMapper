@@ -197,7 +197,27 @@ class AimView(ctx: Context, private val svc: KeyMapperService, private val aim: 
         aim.onChanged = { invalidate() }
     }
 
+    // if Android silently takes the mouse back (focus change, popup), ask for it again
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (!isAttachedToWindow) return
+            if (hasWindowFocus() && !hasPointerCapture()) {
+                requestPointerCapture()
+                KeyMapperService.aimStatus = "Mouse capture lost, retrying..."
+            } else if (hasPointerCapture() && KeyMapperService.aimStatus.startsWith("Mouse capture lost")) {
+                KeyMapperService.aimStatus = "Mouse capture OK again. Move the mouse."
+            }
+            postDelayed(this, 700L)
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        postDelayed(watchdog, 1500L)
+    }
+
     override fun onDetachedFromWindow() {
+        removeCallbacks(watchdog)
         aim.onChanged = null
         super.onDetachedFromWindow()
     }

@@ -87,4 +87,10 @@ object Store {
     fun setKeyLayer(c: Context, on: Boolean) {
         prefs(c).edit().putBoolean("keyLayer", on).apply()
     }
+
+    fun scopeGame(c: Context): Boolean = prefs(c).getBoolean("scopeGame", false)
+
+    fun setScopeGame(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean("scopeGame", on).apply()
+    }
 }
